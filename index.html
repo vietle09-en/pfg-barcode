@@ -217,8 +217,8 @@ function warnDup(code){
   $("lastCard").classList.remove("dup","flash"); void $("lastCard").offsetWidth; $("lastCard").classList.add("dup");
 }
 
-// ---------- Phân loại (chỉ Nhập kho, Kiểm kê) ----------
-const PL_LOAI = ["NHAP","KIEMKE"];
+// ---------- Phân loại (Nhập kho, Xuất kho, Kiểm kê) ----------
+const PL_LOAI = ["NHAP","XUAT","KIEMKE"];
 const hasPL = () => PL_LOAI.includes(loai);
 const curPL = () => hasPL() ? $("phanLoai").value.trim() : "";
 
