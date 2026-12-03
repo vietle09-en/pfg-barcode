@@ -67,6 +67,7 @@
   <button class="ibtn" id="btnRight" aria-label="Cài đặt">⚙︎</button>
 </header>
 
+<div class="sync" id="fileWarn" hidden style="background:#ffebee;color:#b71c1c;font-weight:700"></div>
 <div class="sync" id="syncBar">…</div>
 
 <!-- MÀN HÌNH CHÍNH -->
@@ -247,7 +248,7 @@ function getWorker(){
         nextFrame();
       }
     };
-    worker.onerror = e => reject(e);
+    worker.onerror = e => { e.preventDefault && e.preventDefault(); reject(new Error("không tải được scan-worker.js")); };
   });
   workerReady.catch(()=>{ workerReady=null; });
   return workerReady;
@@ -298,7 +299,7 @@ async function startScan(){
     if (stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; }
     const camErr = e && (e.name==="NotAllowedError" || e.name==="NotFoundError" || e.name==="NotReadableError");
     toast(camErr ? "Không mở được camera. Vào Cài đặt iPhone > Safari > Camera > Cho phép."
-                 : "Không nạp được bộ giải mã: "+(e&&e.message||e), 5000);
+                 : "Không nạp được bộ giải mã ("+(e&&e.message||String(e))+")."+(missingFiles.length?" Thiếu file: "+missingFiles.join(", "):""), 8000);
     console.warn(e);
   }
 }
@@ -477,6 +478,21 @@ setInterval(syncNow, 30000);
 
 // ---------- Khởi động ----------
 $("fastMode").checked = !!settings.fast;
+// Tự kiểm tra đủ file trên máy chủ (hay quên upload khi cập nhật)
+const REQUIRED_FILES = ["config.js","xlsx-lite.js","scan-worker.js","zxing-reader.js","zxing_reader.wasm","manifest.webmanifest","sw.js"];
+let missingFiles = [];
+async function checkFiles(){
+  if (!navigator.onLine) return;
+  const miss = [];
+  await Promise.all(REQUIRED_FILES.map(f => fetch(f+"?check="+Date.now(), {method:"HEAD", cache:"no-store"})
+    .then(r => { if (!r.ok) miss.push(f); }).catch(()=>{})));
+  missingFiles = miss.sort();
+  if (miss.length){
+    const bar=$("fileWarn"); bar.hidden=false;
+    bar.textContent = "⛔ Trên GitHub đang THIẾU file: " + missingFiles.join(", ") + ". App sẽ không quét được cho tới khi upload đủ.";
+  }
+}
+checkFiles();
 refreshSync(); syncNow();
 if (!settings.name) show("set");
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
