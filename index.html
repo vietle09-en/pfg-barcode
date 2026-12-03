@@ -28,8 +28,14 @@
   .badge{font-size:14px;font-weight:700;background:var(--warn);color:#fff;border-radius:99px;padding:3px 10px}
   .badge.ok{background:var(--ok)}
   .screen{display:none}.screen.on{display:block}
-  #reader{border-radius:var(--r);overflow:hidden;background:#000;min-height:240px}
-  #reader video{object-fit:cover}
+  #reader{position:relative;border-radius:var(--r);overflow:hidden;background:#000;aspect-ratio:4/3;margin-bottom:12px}
+  #reader video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  #reader .hint{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:18px;font-weight:700}
+  #reader.live .hint{display:none}
+  #guide{position:absolute;border:3px solid #fff;border-radius:10px;box-shadow:0 0 0 2000px #0005;display:none}
+  #reader.live #guide{display:block}
+  #guide::after{content:"";position:absolute;left:4%;right:4%;top:50%;height:2px;background:#ff3b30;opacity:.8}
+  #guide.hit{animation:hit .35s}@keyframes hit{0%{border-color:#00e676;box-shadow:0 0 0 2000px #00e67655}100%{border-color:#fff}}
   .row{display:flex;gap:10px}.row>*{flex:1}
   .btn{border:0;border-radius:14px;padding:16px;font-size:18px;font-weight:700;background:#fff;color:var(--ink);box-shadow:0 2px 6px #0002;width:100%}
   .btn.pri{background:#0b6e7d;color:#fff}.btn.red{background:var(--bad);color:#fff}
@@ -72,7 +78,7 @@
 
 <!-- MÀN HÌNH QUÉT -->
 <section class="screen" id="scr-scan">
-  <div id="reader"></div>
+  <div id="reader"><video id="video" playsinline muted autoplay></video><div id="guide"></div><div class="hint">Ấn [Quét] để bắt đầu</div></div>
   <div class="card last" id="lastCard">
     <div class="muted">Mã vừa quét</div>
     <b id="lastCode">—</b>
@@ -96,7 +102,7 @@
   <div class="card"><ul class="list" id="list"></ul><div class="muted" id="listEmpty">Chưa có dữ liệu.</div></div>
   <div class="row" style="margin-bottom:10px">
     <button class="btn pri" id="btnSync">⇪ Gửi ngay</button>
-    <button class="btn" id="btnShare">⤴︎ Chia sẻ CSV</button>
+    <button class="btn" id="btnShare">⤴︎ Xuất Excel</button>
   </div>
   <button class="btn red" id="btnClean">Xoá các dòng ĐÃ GỬI khỏi máy</button>
 </section>
@@ -106,6 +112,8 @@
   <div class="card">
     <label>Họ tên người quét *</label><input id="setName" autocomplete="name">
     <label>Kho</label><select id="setKho"></select>
+    <label>Loại mã cần quét (chọn đúng loại thì quét nhanh hơn)</label>
+    <select id="setFmt"><option value="auto">Tự nhận: mã vạch thẳng + QR</option><option value="linear">Chỉ mã vạch thẳng (Code128, EAN…)</option><option value="qr">Chỉ QR / DataMatrix</option></select>
     <p class="muted" id="setApi"></p>
     <button class="btn pri" id="btnSave" style="margin-top:14px">Lưu</button>
   </div>
@@ -129,7 +137,7 @@
 <div class="toast" id="toast"></div>
 
 <script src="config.js"></script>
-<script src="html5-qrcode.min.js"></script>
+<script src="xlsx-lite.js"></script>
 <script>
 "use strict";
 const CFG = window.PFG_CONFIG || {};
@@ -152,9 +160,12 @@ let toastT;
 function toast(msg, ms=2200){ const t=$("toast"); t.textContent=msg; t.style.display="block"; clearTimeout(toastT); toastT=setTimeout(()=>t.style.display="none", ms); }
 function fmtTime(iso){ const d=new Date(iso); return d.toLocaleString("vi-VN",{hour:"2-digit",minute:"2-digit",second:"2-digit",day:"2-digit",month:"2-digit"}); }
 let audioCtx;
+function unlockAudio(){   // iPhone chỉ cho phát âm thanh sau khi người dùng chạm màn hình
+  try{ audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)(); if (audioCtx.state==="suspended") audioCtx.resume(); }catch(e){}
+}
 function beep(){
   try{
-    audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
+    unlockAudio();
     const o=audioCtx.createOscillator(), g=audioCtx.createGain();
     o.frequency.value=1800; g.gain.value=0.15; o.connect(g); g.connect(audioCtx.destination);
     o.start(); o.stop(audioCtx.currentTime+0.12);
@@ -188,6 +199,7 @@ function renderSettings(){
   $("setName").value = settings.name;
   const sel=$("setKho"); sel.innerHTML="";
   (CFG.KHO||[]).forEach(k=>{ const o=document.createElement("option"); o.value=o.textContent=k; sel.appendChild(o); });
+  $("setFmt").value = fmtKey();
   sel.value = settings.kho; sel.parentElement.querySelector("label:nth-of-type(2)");
   sel.disabled = !(CFG.KHO||[]).length;
   $("setApi").textContent = CFG.API_URL ? "Đã cấu hình máy chủ Google Sheets." : "⚠︎ Chưa cấu hình API_URL trong config.js — dữ liệu chỉ lưu trên máy.";
@@ -195,60 +207,137 @@ function renderSettings(){
 $("btnSave").onclick = () => {
   const n=$("setName").value.trim();
   if (!n){ toast("Chưa nhập họ tên"); return; }
-  settings.name=n; settings.kho=$("setKho").value||""; store.set(K_SET, settings);
+  settings.name=n; settings.kho=$("setKho").value||""; settings.fmt=$("setFmt").value; store.set(K_SET, settings); sendCfg();
   toast("Đã lưu"); show("home");
 };
 
-// ---------- Máy quét ----------
-let scanner=null, scanning=false, paused=false, lastHit={code:"",t:0};
-const F = window.Html5QrcodeSupportedFormats || {};
-const FORMATS = ["QR_CODE","CODE_128","CODE_39","CODE_93","EAN_13","EAN_8","UPC_A","UPC_E","ITF","CODABAR","DATA_MATRIX","PDF_417"]
-  .map(k=>F[k]).filter(v=>v!==undefined);
+// ---------- Máy quét (zxing-cpp WebAssembly, giải mã ở luồng riêng) ----------
+const FMT_SETS = {
+  auto:   ["Code128","Code39","Code93","EAN13","EAN8","UPCA","UPCE","ITF","Codabar","QRCode","DataMatrix"],
+  linear: ["Code128","Code39","Code93","EAN13","EAN8","UPCA","UPCE","ITF","Codabar"],
+  qr:     ["QRCode","DataMatrix"],
+};
+// Vùng giải mã (tỉ lệ so với khung camera đang hiển thị) — vùng nhỏ = giải mã nhanh
+const REGIONS = { auto:{w:.94,h:.55}, linear:{w:.94,h:.34}, qr:{w:.62,h:.62} };
+const MAX_W = 1280;            // ảnh cắt rộng hơn mức này thì thu nhỏ lại cho nhanh
+const DUP_MS = 1000;           // khoảng vắng tối thiểu (ms) trước khi tính lại cùng 1 mã
+
+let scanning=false, paused=false, lastHit={code:"",seen:0};
+let stream=null, worker=null, workerReady=null, busy=false, frameCan=null, frameCtx=null;
+const video=$("video"), guide=$("guide");
+const scanStats={n:0, ms:0};
+
+function fmtKey(){ return FMT_SETS[settings.fmt] ? settings.fmt : "auto"; }
+function applyGuide(){
+  const r=REGIONS[fmtKey()];
+  guide.style.width=(r.w*100)+"%"; guide.style.height=(r.h*100)+"%";
+  guide.style.left=((1-r.w)/2*100)+"%"; guide.style.top=((1-r.h)/2*100)+"%";
+}
+function getWorker(){
+  if (workerReady) return workerReady;
+  workerReady = new Promise((resolve,reject)=>{
+    try{ worker=new Worker("scan-worker.js"); }catch(e){ reject(e); return; }
+    worker.onmessage = e => {
+      const m=e.data;
+      if (m.type==="ready") resolve(worker);
+      else if (m.type==="fail") reject(new Error(m.error));
+      else if (m.type==="result"){
+        busy=false; scanStats.n++; scanStats.ms+=m.ms||0;
+        if (m.text) onDecoded(m.text, m.format);
+        nextFrame();
+      }
+    };
+    worker.onerror = e => reject(e);
+  });
+  workerReady.catch(()=>{ workerReady=null; });
+  return workerReady;
+}
+function sendCfg(){ if (worker) worker.postMessage({type:"cfg", opts:{formats:FMT_SETS[fmtKey()]}}); }
+getWorker().then(sendCfg).catch(()=>{});   // nạp sẵn bộ giải mã ngay khi mở app
+
+function nextFrame(){
+  if (!scanning) return;
+  if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(grab);
+  else requestAnimationFrame(grab);
+}
+function grab(){
+  if (!scanning || busy) return;
+  if (paused || video.readyState<2 || !video.videoWidth){ setTimeout(nextFrame, 120); return; }
+  // Phần ảnh đang thấy trên màn hình (video hiển thị kiểu "cover" nên bị cắt bớt mép)
+  const vw=video.videoWidth, vh=video.videoHeight, cw=video.clientWidth||vw, ch=video.clientHeight||vh;
+  const s=Math.max(cw/vw, ch/vh), visW=cw/s, visH=ch/s;
+  const r=REGIONS[fmtKey()];
+  const sw=visW*r.w, sh=visH*r.h, sx=(vw-sw)/2, sy=(vh-sh)/2;
+  const k=Math.min(1, MAX_W/sw), dw=Math.round(sw*k), dh=Math.round(sh*k);
+  if (!frameCan){ frameCan=document.createElement("canvas"); frameCtx=frameCan.getContext("2d",{willReadFrequently:true}); }
+  if (frameCan.width!==dw || frameCan.height!==dh){ frameCan.width=dw; frameCan.height=dh; }
+  frameCtx.drawImage(video, sx, sy, sw, sh, 0, 0, dw, dh);
+  const img=frameCtx.getImageData(0,0,dw,dh);
+  busy=true;
+  worker.postMessage({type:"frame", img}, [img.data.buffer]);
+}
 
 async function startScan(){
   if (scanning) return;
-  if (!window.Html5Qrcode){ toast("Không tải được thư viện quét"); return; }
+  unlockAudio();
+  $("btnScan").textContent="… Đang mở";
   try{
-    scanner = scanner || new Html5Qrcode("reader", {formatsToSupport:FORMATS, verbose:false,
-      experimentalFeatures:{useBarCodeDetectorIfSupported:true}});
-    await scanner.start({facingMode:"environment"},
-      {fps:12, qrbox:(w,h)=>({width:Math.floor(w*0.85), height:Math.floor(Math.min(h*0.6, w*0.5))}), aspectRatio:1.333},
-      onDecoded, ()=>{});
-    scanning=true; paused=false; $("btnScan").textContent="■ Dừng";
+    const [w, s] = await Promise.all([
+      getWorker(),
+      navigator.mediaDevices.getUserMedia({audio:false, video:{facingMode:{ideal:"environment"}, width:{ideal:1920}, height:{ideal:1080}}})
+    ]);
+    stream=s; sendCfg();
+    video.srcObject=stream; await video.play();
+    const track=stream.getVideoTracks()[0];
+    try{ await track.applyConstraints({advanced:[{focusMode:"continuous"}]}); }catch(e){}
+    applyGuide(); $("reader").classList.add("live");
+    scanning=true; paused=false; busy=false; $("btnScan").textContent="■ Dừng";
+    nextFrame();
   }catch(e){
-    toast("Không mở được camera. Vào Cài đặt iPhone > Safari > Camera > Cho phép.", 5000);
+    $("btnScan").textContent="⛶ Quét";
+    if (stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; }
+    const camErr = e && (e.name==="NotAllowedError" || e.name==="NotFoundError" || e.name==="NotReadableError");
+    toast(camErr ? "Không mở được camera. Vào Cài đặt iPhone > Safari > Camera > Cho phép."
+                 : "Không nạp được bộ giải mã: "+(e&&e.message||e), 5000);
     console.warn(e);
   }
 }
-async function stopScan(){
-  if (scanner && scanning){ try{ await scanner.stop(); }catch(e){} }
-  scanning=false; $("btnScan").textContent="⛶ Quét";
+function stopScan(){
+  scanning=false; busy=false;
+  if (stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; }
+  video.srcObject=null; $("reader").classList.remove("live");
+  $("btnScan").textContent="⛶ Quét";
 }
 $("btnScan").onclick = () => scanning ? stopScan() : startScan();
 
-function onDecoded(text){
+function onDecoded(text, format){
   if (paused) return;
   const code=String(text).trim(); const now=Date.now();
   if (!code) return;
-  if (code===lastHit.code && now-lastHit.t<2500) return;   // chống quét trùng liên tiếp
-  lastHit={code,t:now}; beep();
+  // Chống quét trùng: còn thấy cùng mã trong khung thì không tính lại.
+  // Phải đưa mã ra khỏi khung ≥ 1 giây (hoặc quét mã khác) mới tính lần mới.
+  if (code===lastHit.code && now-lastHit.seen<DUP_MS){ lastHit.seen=now; return; }
+  lastHit={code,seen:now}; beep();
+  guide.classList.remove("hit"); void guide.offsetWidth; guide.classList.add("hit");
+  lastFmt = format || "";
   if (settings.fast){ addRecord(code, 1, ""); }
   else openSheet(code);
 }
+let lastFmt="";
 window.__pfgSimulateScan = onDecoded; // dùng cho kiểm thử
+window.__pfgScanStats = scanStats;
 
 // ---------- Bảng nhập SL ----------
 function openSheet(code){
-  paused=true; if (scanning && scanner){ try{ scanner.pause(true); }catch(e){} }
+  paused=true;
   $("fCode").value=code||""; $("fQty").value="1"; $("fNote").value="";
   $("sheet").classList.add("on");
   setTimeout(()=> (code ? $("fQty") : $("fCode")).select(), 50);
 }
 function closeSheet(){
   $("sheet").classList.remove("on"); paused=false;
-  if (scanning && scanner){ try{ scanner.resume(); }catch(e){} }
 }
-$("btnManual").onclick = () => openSheet("");
+$("btnManual").onclick = () => { lastFmt=""; openSheet(""); };
 $("fCancel").onclick = closeSheet;
 $("fOk").onclick = () => {
   const code=$("fCode").value.trim(), qty=parseFloat(String($("fQty").value).replace(",","."));
@@ -260,15 +349,15 @@ $("fastMode").onchange = e => { settings.fast=e.target.checked; store.set(K_SET,
 
 // ---------- Ghi nhận ----------
 function addRecord(code, qty, note){
-  const r={id:uid(), loai, ma:code, sl:qty, ghichu:note, nguoi:settings.name, kho:settings.kho, tg:new Date().toISOString(), sent:false};
+  const r={id:uid(), loai, ma:code, sl:qty, ghichu:note, nguoi:settings.name, kho:settings.kho, fmt:lastFmt, tg:new Date().toISOString(), sent:false};
   records.push(r); saveRecords(); updateLast(r);
   $("lastCard").classList.remove("flash"); void $("lastCard").offsetWidth; $("lastCard").classList.add("flash");
-  syncNow();
+  lastFmt=""; scheduleSync();
 }
 function updateLast(r){
   r = r || [...records].reverse().find(x=>x.loai===loai);
   $("lastCode").textContent = r ? r.ma : "—";
-  $("lastInfo").textContent = r ? `SL ${r.sl} · ${fmtTime(r.tg)} · ${r.sent?"✓ đã gửi":"⏳ chờ gửi"}` : "Ấn [Quét] để bắt đầu";
+  $("lastInfo").textContent = r ? `SL ${r.sl}${r.fmt?" · loại "+r.fmt:""} · ${fmtTime(r.tg)} · ${r.sent?"✓ đã gửi":"⏳ chờ gửi"}` : "Ấn [Quét] để bắt đầu";
   const n = records.filter(x=>x.loai===loai).length;
   $("btnList").textContent = `☰ Danh sách đã quét (${n})`;
 }
@@ -314,17 +403,24 @@ $("btnClean").onclick=()=>{
   records=records.filter(x=>!(x.loai===loai && x.sent)); saveRecords(); renderList();
 };
 
-// ---------- Chia sẻ CSV (giữ thói quen gửi Zalo) ----------
-function toCSV(rows){
-  const esc=v=>`"${String(v??"").replace(/"/g,'""')}"`;
-  const head=["Loại","Mã vạch","SL","Ghi chú","Người quét","Kho","Thời gian","Đã gửi Sheets"];
-  return "﻿"+[head.map(esc).join(","), ...rows.map(r=>[LOAI[r.loai],r.ma,r.sl,r.ghichu,r.nguoi,r.kho,fmtTime(r.tg),r.sent?"Có":"Chưa"].map(esc).join(","))].join("\r\n");
+// ---------- Chia sẻ file Excel .xlsx (gửi Zalo / lưu máy) ----------
+const XLSX_COLS = [
+  {title:"Loại", type:"text", width:11}, {title:"Mã vạch", type:"text", width:24}, {title:"SL", type:"number", width:7},
+  {title:"Ghi chú", type:"text", width:20}, {title:"Người quét", type:"text", width:18}, {title:"Kho", type:"text", width:14},
+  {title:"Thời gian quét", type:"date", width:20}, {title:"Loại mã", type:"text", width:11}, {title:"Đã gửi Sheets", type:"text", width:13},
+];
+function buildXlsx(rows){
+  return PFGXlsx.build({ sheetName: LOAI[loai], columns: XLSX_COLS,
+    rows: rows.map(r=>[LOAI[r.loai], r.ma, Number(r.sl), r.ghichu, r.nguoi, r.kho, new Date(r.tg), r.fmt||"", r.sent?"Có":"Chưa"]) });
 }
+window.__pfgBuildXlsx = buildXlsx; // dùng cho kiểm thử
 $("btnShare").onclick=async()=>{
   const rows=records.filter(x=>x.loai===loai);
   if (!rows.length){ toast("Chưa có dữ liệu"); return; }
-  const d=new Date(); const name=`${loai}_${settings.name.replace(/\s+/g,"")}_${d.getFullYear()}${String(d.getMonth()+1).padStart(2,"0")}${String(d.getDate()).padStart(2,"0")}_${String(d.getHours()).padStart(2,"0")}${String(d.getMinutes()).padStart(2,"0")}.csv`;
-  const file=new File([toCSV(rows)], name, {type:"text/csv"});
+  const d=new Date(), p2=n=>String(n).padStart(2,"0");
+  const ten=settings.name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d").replace(/Đ/g,"D").replace(/[^A-Za-z0-9]/g,"");
+  const name=`${loai}_${ten}_${d.getFullYear()}${p2(d.getMonth()+1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}.xlsx`;
+  const file=new File([buildXlsx(rows)], name, {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
   try{
     if (navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:name}); return; }
   }catch(e){ if (e.name==="AbortError") return; }
@@ -350,6 +446,9 @@ function renderBadges(){
     b.hidden = p===0; b.textContent = p+" chờ gửi";
   });
 }
+// Gom các lần quét liên tiếp thành 1 lần gửi (đỡ gọi Google nhiều lần khi quét nhanh)
+let syncTimer=null;
+function scheduleSync(){ refreshSync(); clearTimeout(syncTimer); syncTimer=setTimeout(syncNow, 1200); }
 async function syncNow(){
   refreshSync();
   if (syncing || !CFG.API_URL || !navigator.onLine) return;
