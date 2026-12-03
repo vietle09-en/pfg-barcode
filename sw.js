@@ -1,6 +1,6 @@
 // Service worker: cho app mở được cả khi mạng yếu. Mỗi lần sửa app, tăng số VERSION.
-const VERSION = "pfg-v8";
-const FILES = ["./", "index.html", "config.js", "zxing-reader.js", "zxing_reader.wasm", "scan-worker.js", "xlsx-lite.js", "manifest.webmanifest",
+const VERSION = "pfg-v9";
+const FILES = ["./", "index.html", "app.js", "app.css", "config.js", "zxing-reader.js", "zxing_reader.wasm", "scan-worker.js", "xlsx-lite.js", "manifest.webmanifest",
   "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 
 self.addEventListener("install", e => {
@@ -16,7 +16,9 @@ self.addEventListener("fetch", e => {
   if (e.request.method !== "GET" || url.origin !== location.origin) return; // không chặn Google Sheets
   e.respondWith(
     fetch(e.request).then(r => {
-      const copy = r.clone(); caches.open(VERSION).then(c => c.put(e.request, copy)); return r;
+      // chỉ lưu bản tải về thành công, cùng nguồn (không lưu trang lỗi/chuyển hướng lạ)
+      if (r.ok && r.type === "basic") { const copy = r.clone(); caches.open(VERSION).then(c => c.put(e.request, copy)); }
+      return r;
     }).catch(() => caches.match(e.request, {ignoreSearch: true}))
   );
 });

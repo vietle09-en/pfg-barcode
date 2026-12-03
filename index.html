@@ -2,6 +2,8 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>PFG Barcode</title>
 <meta name="theme-color" content="#17a2b8">
@@ -12,63 +14,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
-<style>
-  :root{--bg1:#17a2b8;--bg2:#e8d5bd;--card:#fff;--ink:#111;--muted:#666;--ok:#1a8f3a;--warn:#c77700;--bad:#c62828;--r:16px}
-  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html,body{margin:0;height:100%}
-  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:var(--ink);
-       background:linear-gradient(180deg,var(--bg1),var(--bg2)) fixed;min-height:100%;
-       padding:env(safe-area-inset-top) 14px calc(env(safe-area-inset-bottom) + 14px)}
-  header{display:flex;align-items:center;gap:10px;padding:10px 0 12px;border-bottom:3px solid #fff;margin-bottom:14px}
-  header h1{flex:1;margin:0;color:#fff;font-size:28px;font-weight:800;text-align:center}
-  .ibtn{width:52px;height:52px;border:0;border-radius:14px;background:#fff;font-size:24px;display:grid;place-items:center;box-shadow:0 2px 6px #0002}
-  .ibtn.hide{visibility:hidden}
-  .ibtn.gone{display:none}
-  .ibtn svg{width:28px;height:28px}
-  body.list header h1{font-size:24px}
-  .dlg{position:fixed;inset:0;background:#0007;display:none;align-items:center;justify-content:center;z-index:40;padding:24px}
-  .dlg.on{display:flex}
-  .dlg .card{width:100%;max-width:360px;margin:0;text-align:center}
-  .dlg h3{margin:4px 0 8px;font-size:20px}
-  .dlg p{margin:0 0 16px;color:var(--muted)}
-  .last.dup{animation:dup .5s}@keyframes dup{0%{background:#ffcdd2}100%{background:#fff}}
-  .warnTxt{color:var(--bad)!important;font-weight:700}
-  .card{background:var(--card);border-radius:var(--r);padding:16px;margin-bottom:12px;box-shadow:0 2px 8px #0001}
-  .menu .card{display:flex;align-items:center;justify-content:space-between;font-size:24px;font-weight:700;padding:30px 20px;border:0;width:100%;text-align:left;color:var(--ink)}
-  .badge{font-size:14px;font-weight:700;background:var(--warn);color:#fff;border-radius:99px;padding:3px 10px}
-  .badge.ok{background:var(--ok)}
-  .screen{display:none}.screen.on{display:block}
-  #reader{position:relative;border-radius:var(--r);overflow:hidden;background:#000;aspect-ratio:4/3;margin-bottom:12px}
-  #reader video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-  #reader .hint{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:18px;font-weight:700}
-  #reader.live .hint{display:none}
-  #guide{position:absolute;border:3px solid #fff;border-radius:10px;box-shadow:0 0 0 2000px #0005;display:none}
-  #reader.live #guide{display:block}
-  #guide::after{content:"";position:absolute;left:4%;right:4%;top:50%;height:2px;background:#ff3b30;opacity:.8}
-  #guide.hit{animation:hit .35s}@keyframes hit{0%{border-color:#00e676;box-shadow:0 0 0 2000px #00e67655}100%{border-color:#fff}}
-  .row{display:flex;gap:10px}.row>*{flex:1}
-  .btn{border:0;border-radius:14px;padding:16px;font-size:18px;font-weight:700;background:#fff;color:var(--ink);box-shadow:0 2px 6px #0002;width:100%}
-  .btn.pri{background:#0b6e7d;color:#fff}.btn.red{background:var(--bad);color:#fff}
-  .btn:disabled{opacity:.5}
-  label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
-  input,select{width:100%;font-size:20px;padding:12px;border:1px solid #ccc;border-radius:12px;background:#fff}
-  .last b{font-size:20px;word-break:break-all}
-  .muted{color:var(--muted);font-size:14px}
-  .sync{font-size:14px;padding:8px 12px;border-radius:10px;background:#fff8;margin-bottom:12px}
-  ul.list{list-style:none;margin:0;padding:0}
-  ul.list li{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #eee}
-  ul.list li .c{flex:1;min-width:0}
-  ul.list li .c b{display:block;word-break:break-all}
-  .st{font-size:20px}
-  .del{border:0;background:none;font-size:20px;color:var(--bad)}
-  .sheet{position:fixed;inset:0;background:#0006;display:none;align-items:flex-end;z-index:20}
-  .sheet.on{display:flex}
-  .sheet .card{width:100%;margin:0;border-radius:20px 20px 0 0;padding-bottom:calc(env(safe-area-inset-bottom) + 18px)}
-  .toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 12px);transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:12px;z-index:30;display:none;max-width:90%}
-  .flash{animation:fl .4s}@keyframes fl{0%{background:#b9f6ca}100%{background:#fff}}
-  .tabs{display:flex;gap:8px;margin-bottom:10px}.tabs button{flex:1;padding:10px;border-radius:10px;border:0;background:#fff8;font-weight:700}
-  .tabs button.on{background:#fff}
-</style>
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
 <header>
@@ -79,7 +25,7 @@
   <button class="ibtn gone" id="btnShareAll" aria-label="Chia sẻ toàn bộ"><svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="M8.3 10.8l7.4-4.4M8.3 13.2l7.4 4.4"/></svg></button>
 </header>
 
-<div class="sync" id="fileWarn" hidden style="background:#ffebee;color:#b71c1c;font-weight:700"></div>
+<div class="sync s-warn" id="fileWarn" hidden></div>
 <div class="sync" id="syncBar">…</div>
 
 <!-- MÀN HÌNH CHÍNH -->
@@ -92,19 +38,19 @@
 <!-- MÀN HÌNH QUÉT -->
 <section class="screen" id="scr-scan">
   <div id="reader"><video id="video" playsinline muted autoplay></video><div id="guide"></div><div class="hint">Ấn [Quét] để bắt đầu</div></div>
-  <div class="card" id="plCard" hidden style="padding:10px 16px"><input id="phanLoai" placeholder="Nhập phân loại" autocomplete="off" style="border:0;border-bottom:2px solid #111;border-radius:0;padding:8px 2px"></div>
+  <div class="card s-pl" id="plCard" hidden><input id="phanLoai" placeholder="Nhập phân loại" autocomplete="off" maxlength="60"></div>
   <div class="card last" id="lastCard">
     <div class="muted">Mã vừa quét</div>
     <b id="lastCode">—</b>
     <div class="muted" id="lastInfo"></div>
   </div>
-  <div class="row" style="margin-bottom:12px">
+  <div class="row s-mb12">
     <button class="btn pri" id="btnScan">⛶ Quét</button>
     <button class="btn" id="btnManual">⌨︎ Nhập tay</button>
   </div>
   <div class="card">
-    <label style="display:flex;align-items:center;gap:10px;margin:0;font-size:16px;color:var(--ink)">
-      <input type="checkbox" id="fastMode" style="width:24px;height:24px"> Quét nhanh (SL = 1, tự lưu, không hỏi)
+    <label class="s-chk">
+      <input type="checkbox" id="fastMode"> Quét nhanh (SL = 1, tự lưu, không hỏi)
     </label>
   </div>
   <button class="btn" id="btnList">☰ Danh sách đã quét</button>
@@ -120,25 +66,25 @@
 <!-- CÀI ĐẶT -->
 <section class="screen" id="scr-set">
   <div class="card">
-    <label>Họ tên người quét *</label><input id="setName" autocomplete="name">
+    <label>Họ tên người quét *</label><input id="setName" autocomplete="name" maxlength="50">
     <label>Kho</label><select id="setKho"></select>
     <label>Loại mã cần quét (chọn đúng loại thì quét nhanh hơn)</label>
     <select id="setFmt"><option value="auto">Tự nhận: mã vạch thẳng + QR</option><option value="linear">Chỉ mã vạch thẳng (Code128, EAN…)</option><option value="qr">Chỉ QR / DataMatrix</option></select>
     <p class="muted" id="setApi"></p>
-    <button class="btn pri" id="btnSave" style="margin-top:14px">Lưu</button>
+    <button class="btn pri s-mt14" id="btnSave">Lưu</button>
   </div>
-  <p class="muted" style="text-align:center">PFG Barcode PWA v1.0</p>
+  <p class="muted s-center">PFG Barcode PWA v1.1</p>
 </section>
 
 <!-- BẢNG NHẬP SỐ LƯỢNG -->
 <div class="sheet" id="sheet">
   <div class="card">
-    <label>Mã vạch</label><input id="fCode" autocomplete="off" autocapitalize="characters">
+    <label>Mã vạch</label><input id="fCode" autocomplete="off" autocapitalize="characters" maxlength="128">
     <div class="row">
-      <div><label>Số lượng</label><input id="fQty" type="number" inputmode="decimal" value="1" step="any"></div>
+      <div><label>Số lượng</label><input id="fQty" type="number" inputmode="decimal" value="1" step="any" min="0" max="1000000"></div>
     </div>
-    <label>Ghi chú</label><input id="fNote" autocomplete="off">
-    <div class="row" style="margin-top:16px">
+    <label>Ghi chú</label><input id="fNote" autocomplete="off" maxlength="120">
+    <div class="row s-mt16">
       <button class="btn" id="fCancel">Bỏ</button>
       <button class="btn pri" id="fOk">Lưu</button>
     </div>
@@ -152,438 +98,6 @@
 
 <script src="config.js"></script>
 <script src="xlsx-lite.js"></script>
-<script>
-"use strict";
-const CFG = window.PFG_CONFIG || {};
-const LOAI = {NHAP:"Nhập kho", XUAT:"Xuất kho", KIEMKE:"Kiểm kê"};
-const K_REC = "pfg_records_v1", K_SET = "pfg_settings_v1";
-const $ = id => document.getElementById(id);
-
-// ---------- Lưu trữ trên máy ----------
-const store = {
-  get(k, d){ try{ return JSON.parse(localStorage.getItem(k)) ?? d; }catch(e){ return d; } },
-  set(k, v){ localStorage.setItem(k, JSON.stringify(v)); }
-};
-let records = store.get(K_REC, []);
-let settings = store.get(K_SET, {name:"", kho:(CFG.KHO||[])[0]||"", fast:false});
-const saveRecords = () => store.set(K_REC, records);
-const uid = () => Date.now().toString(36) + "-" + Math.random().toString(36).slice(2,8);
-
-// ---------- Tiện ích giao diện ----------
-let toastT;
-function toast(msg, ms=2200){ const t=$("toast"); t.textContent=msg; t.style.display="block"; clearTimeout(toastT); toastT=setTimeout(()=>t.style.display="none", ms); }
-function fmtTime(iso){ const d=new Date(iso); return d.toLocaleString("vi-VN",{hour:"2-digit",minute:"2-digit",second:"2-digit",day:"2-digit",month:"2-digit"}); }
-let audioCtx;
-function unlockAudio(){   // iPhone chỉ cho phát âm thanh sau khi người dùng chạm màn hình
-  try{ audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)(); if (audioCtx.state==="suspended") audioCtx.resume(); }catch(e){}
-}
-function beep(){
-  try{
-    unlockAudio();
-    const o=audioCtx.createOscillator(), g=audioCtx.createGain();
-    o.frequency.value=1800; g.gain.value=0.15; o.connect(g); g.connect(audioCtx.destination);
-    o.start(); o.stop(audioCtx.currentTime+0.12);
-  }catch(e){}
-  if (navigator.vibrate) navigator.vibrate(80);
-}
-
-// Hộp thoại: ask(tiêu đề, nội dung, {yes:"Xác nhận", no:"Huỷ"}) -> Promise<true/false>. Truyền yes:null để chỉ có nút Đóng.
-function ask(title, msg, o={}){
-  return new Promise(res=>{
-    $("dlgTitle").textContent=title; $("dlgMsg").textContent=msg||"";
-    const y=$("dlgYes"), n=$("dlgNo");
-    y.hidden = o.yes===null; y.textContent=o.yes||"Xác nhận"; n.textContent=o.yes===null?"Đóng":(o.no||"Huỷ");
-    const done=v=>{ $("dlg").classList.remove("on"); y.onclick=n.onclick=null; res(v); };
-    y.onclick=()=>done(true); n.onclick=()=>done(false);
-    $("dlg").classList.add("on");
-  });
-}
-function errBeep(){
-  try{ unlockAudio(); const o=audioCtx.createOscillator(), g=audioCtx.createGain();
-    o.type="square"; o.frequency.value=380; g.gain.value=0.12; o.connect(g); g.connect(audioCtx.destination);
-    o.start(); o.stop(audioCtx.currentTime+0.35); }catch(e){}
-  if (navigator.vibrate) navigator.vibrate([120,80,120]);
-}
-
-// ---------- Chỉ mục chống trùng mã (theo từng nghiệp vụ) — tra cứu tức thì ----------
-let codeIdx = {};
-function rebuildIdx(){ codeIdx={}; records.forEach(r=>{ (codeIdx[r.loai] ||= new Set()).add(r.ma); }); }
-const hasCode = (lo, ma) => !!(codeIdx[lo] && codeIdx[lo].has(ma));
-rebuildIdx();
-function warnDup(code){
-  errBeep(); toast("Mã này đã được quét", 2000);
-  $("lastCode").textContent=code;
-  $("lastInfo").textContent="⚠︎ Mã này đã được quét"; $("lastInfo").classList.add("warnTxt");
-  $("lastCard").classList.remove("dup","flash"); void $("lastCard").offsetWidth; $("lastCard").classList.add("dup");
-}
-
-// ---------- Phân loại (Nhập kho, Xuất kho, Kiểm kê) ----------
-const PL_LOAI = ["NHAP","XUAT","KIEMKE"];
-const hasPL = () => PL_LOAI.includes(loai);
-const curPL = () => hasPL() ? $("phanLoai").value.trim() : "";
-
-// ---------- Điều hướng ----------
-let cur = "home", loai = null, listMode = "all";
-function show(scr){
-  document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("on", s.id==="scr-"+scr));
-  cur = scr;
-  $("btnBack").classList.toggle("hide", scr==="home");
-  $("btnRight").classList.toggle("gone", scr==="list");
-  $("btnRight").classList.toggle("hide", scr!=="home");
-  $("btnTrash").classList.toggle("gone", scr!=="list");
-  $("btnShareAll").classList.toggle("gone", scr!=="list");
-  document.body.classList.toggle("list", scr==="list");
-  $("title").textContent = scr==="home" ? "PFG Barcode" : scr==="set" ? "Cài đặt" : (LOAI[loai]||"");
-  if (scr!=="scan") stopScan();
-  lastHit={code:"",seen:0};   // đổi màn hình/nghiệp vụ thì quên mã vừa thấy
-  if (scr==="list") renderList();
-  if (scr==="scan"){ const pl=hasPL(); $("plCard").hidden=!pl; $("phanLoai").value = pl ? ((settings.pl||{})[loai]||"") : ""; }
-  if (scr==="home") renderBadges();
-  refreshSync();
-  if (scr==="set") renderSettings();
-}
-$("btnBack").onclick = () => { if (cur==="list") show("scan"); else show("home"); };
-$("btnRight").onclick = () => show("set");
-document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => {
-  if (!settings.name){ toast("Nhập họ tên người quét trước"); show("set"); return; }
-  loai = b.dataset.go; show("scan"); updateLast(); startScan();
-});
-$("btnList").onclick = () => show("list");
-
-// ---------- Cài đặt ----------
-function renderSettings(){
-  $("setName").value = settings.name;
-  const sel=$("setKho"); sel.innerHTML="";
-  (CFG.KHO||[]).forEach(k=>{ const o=document.createElement("option"); o.value=o.textContent=k; sel.appendChild(o); });
-  $("setFmt").value = fmtKey();
-  sel.value = settings.kho; sel.parentElement.querySelector("label:nth-of-type(2)");
-  sel.disabled = !(CFG.KHO||[]).length;
-  $("setApi").textContent = CFG.API_URL ? "Đã cấu hình máy chủ Google Sheets." : "Gửi dữ liệu bằng file Excel qua nút Gửi ngay (chưa nối Google Sheets).";
-}
-$("btnSave").onclick = () => {
-  const n=$("setName").value.trim();
-  if (!n){ toast("Chưa nhập họ tên"); return; }
-  settings.name=n; settings.kho=$("setKho").value||""; settings.fmt=$("setFmt").value; store.set(K_SET, settings); sendCfg();
-  toast("Đã lưu"); show("home");
-};
-
-// ---------- Máy quét (zxing-cpp WebAssembly, giải mã ở luồng riêng) ----------
-const FMT_SETS = {
-  auto:   ["Code128","Code39","Code93","EAN13","EAN8","UPCA","UPCE","ITF","Codabar","QRCode","DataMatrix"],
-  linear: ["Code128","Code39","Code93","EAN13","EAN8","UPCA","UPCE","ITF","Codabar"],
-  qr:     ["QRCode","DataMatrix"],
-};
-// Vùng giải mã (tỉ lệ so với khung camera đang hiển thị) — vùng nhỏ = giải mã nhanh
-const REGIONS = { auto:{w:.94,h:.55}, linear:{w:.94,h:.34}, qr:{w:.62,h:.62} };
-const MAX_W = 1280;            // ảnh cắt rộng hơn mức này thì thu nhỏ lại cho nhanh
-const DUP_MS = 1000;           // khoảng vắng tối thiểu (ms) trước khi tính lại cùng 1 mã
-
-let scanning=false, paused=false, lastHit={code:"",seen:0};
-let stream=null, worker=null, workerReady=null, busy=false, frameCan=null, frameCtx=null;
-const video=$("video"), guide=$("guide");
-const scanStats={n:0, ms:0};
-
-function fmtKey(){ return FMT_SETS[settings.fmt] ? settings.fmt : "auto"; }
-function applyGuide(){
-  const r=REGIONS[fmtKey()];
-  guide.style.width=(r.w*100)+"%"; guide.style.height=(r.h*100)+"%";
-  guide.style.left=((1-r.w)/2*100)+"%"; guide.style.top=((1-r.h)/2*100)+"%";
-}
-function getWorker(){
-  if (workerReady) return workerReady;
-  workerReady = new Promise((resolve,reject)=>{
-    try{ worker=new Worker("scan-worker.js"); }catch(e){ reject(e); return; }
-    worker.onmessage = e => {
-      const m=e.data;
-      if (m.type==="ready") resolve(worker);
-      else if (m.type==="fail") reject(new Error(m.error));
-      else if (m.type==="result"){
-        busy=false; scanStats.n++; scanStats.ms+=m.ms||0;
-        if (m.text) onDecoded(m.text, m.format);
-        nextFrame();
-      }
-    };
-    worker.onerror = e => { e.preventDefault && e.preventDefault(); reject(new Error("không tải được scan-worker.js")); };
-  });
-  workerReady.catch(()=>{ workerReady=null; });
-  return workerReady;
-}
-function sendCfg(){ if (worker) worker.postMessage({type:"cfg", opts:{formats:FMT_SETS[fmtKey()]}}); }
-getWorker().then(sendCfg).catch(()=>{});   // nạp sẵn bộ giải mã ngay khi mở app
-
-function nextFrame(){
-  if (!scanning) return;
-  if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(grab);
-  else requestAnimationFrame(grab);
-}
-function grab(){
-  if (!scanning || busy) return;
-  if (paused || video.readyState<2 || !video.videoWidth){ setTimeout(nextFrame, 120); return; }
-  // Phần ảnh đang thấy trên màn hình (video hiển thị kiểu "cover" nên bị cắt bớt mép)
-  const vw=video.videoWidth, vh=video.videoHeight, cw=video.clientWidth||vw, ch=video.clientHeight||vh;
-  const s=Math.max(cw/vw, ch/vh), visW=cw/s, visH=ch/s;
-  const r=REGIONS[fmtKey()];
-  const sw=visW*r.w, sh=visH*r.h, sx=(vw-sw)/2, sy=(vh-sh)/2;
-  const k=Math.min(1, MAX_W/sw), dw=Math.round(sw*k), dh=Math.round(sh*k);
-  if (!frameCan){ frameCan=document.createElement("canvas"); frameCtx=frameCan.getContext("2d",{willReadFrequently:true}); }
-  if (frameCan.width!==dw || frameCan.height!==dh){ frameCan.width=dw; frameCan.height=dh; }
-  frameCtx.drawImage(video, sx, sy, sw, sh, 0, 0, dw, dh);
-  const img=frameCtx.getImageData(0,0,dw,dh);
-  busy=true;
-  worker.postMessage({type:"frame", img}, [img.data.buffer]);
-}
-
-let startToken=0;   // mỗi lần bấm Quét/Dừng tăng 1 -> lần mở camera cũ tự huỷ, không báo lỗi nhầm
-async function startScan(){
-  if (scanning) return;
-  const my=++startToken;
-  unlockAudio();
-  $("btnScan").textContent="… Đang mở";
-  try{
-    const [w, s] = await Promise.all([
-      getWorker(),
-      navigator.mediaDevices.getUserMedia({audio:false, video:{facingMode:{ideal:"environment"}, width:{ideal:1920}, height:{ideal:1080}}})
-    ]);
-    if (my!==startToken || cur!=="scan"){ s.getTracks().forEach(t=>t.stop()); return; }  // đã rời màn quét
-    stream=s; sendCfg();
-    video.srcObject=stream; await video.play();
-    if (my!==startToken){ return; }
-    const track=stream.getVideoTracks()[0];
-    try{ await track.applyConstraints({advanced:[{focusMode:"continuous"}]}); }catch(e){}
-    applyGuide(); $("reader").classList.add("live");
-    scanning=true; paused=false; busy=false; $("btnScan").textContent="■ Dừng";
-    nextFrame();
-  }catch(e){
-    if (my!==startToken || cur!=="scan" || (e && e.name==="AbortError")) return;   // bị huỷ giữa chừng: im lặng
-    $("btnScan").textContent="⛶ Quét";
-    if (stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; }
-    const camErr = e && (e.name==="NotAllowedError" || e.name==="NotFoundError" || e.name==="NotReadableError");
-    toast(camErr ? "Không mở được camera. Vào Cài đặt iPhone > Safari > Camera > Cho phép."
-                 : "Không nạp được bộ giải mã ("+(e&&e.message||String(e))+")."+(missingFiles.length?" Thiếu file: "+missingFiles.join(", "):""), 8000);
-    console.warn(e);
-  }
-}
-function stopScan(){
-  startToken++; scanning=false; busy=false;
-  if (stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; }
-  video.srcObject=null; $("reader").classList.remove("live");
-  $("btnScan").textContent="⛶ Quét";
-}
-$("btnScan").onclick = () => scanning ? stopScan() : startScan();
-
-function onDecoded(text, format){
-  if (paused) return;
-  const code=String(text).trim(); const now=Date.now();
-  if (!code) return;
-  // Chống quét trùng: còn thấy cùng mã trong khung thì không tính lại.
-  // Phải đưa mã ra khỏi khung ≥ 1 giây (hoặc quét mã khác) mới tính lần mới.
-  if (code===lastHit.code && now-lastHit.seen<DUP_MS){ lastHit.seen=now; return; }
-  lastHit={code,seen:now};
-  if (hasCode(loai, code)){ warnDup(code); return; }   // đã có trong nghiệp vụ này
-  beep();
-  guide.classList.remove("hit"); void guide.offsetWidth; guide.classList.add("hit");
-  lastFmt = format || "";
-  if (settings.fast){ addRecord(code, 1, ""); }
-  else openSheet(code);
-}
-let lastFmt="";
-window.__pfgSimulateScan = onDecoded; // dùng cho kiểm thử
-window.__pfgScanStats = scanStats;
-
-// ---------- Bảng nhập SL ----------
-function openSheet(code){
-  paused=true;
-  $("fCode").value=code||""; $("fQty").value="1"; $("fNote").value="";
-  $("sheet").classList.add("on");
-  setTimeout(()=> (code ? $("fQty") : $("fCode")).select(), 50);
-}
-function closeSheet(){
-  $("sheet").classList.remove("on"); paused=false;
-}
-$("btnManual").onclick = () => { lastFmt=""; openSheet(""); };
-$("fCancel").onclick = closeSheet;
-$("fOk").onclick = () => {
-  const code=$("fCode").value.trim(), qty=parseFloat(String($("fQty").value).replace(",","."));
-  if (!code){ toast("Chưa có mã"); return; }
-  if (!isFinite(qty) || qty<=0){ toast("Số lượng không hợp lệ"); return; }
-  if (hasCode(loai, code)){ errBeep(); toast("Mã này đã được quét", 2000); return; }
-  addRecord(code, qty, $("fNote").value.trim()); closeSheet();
-};
-$("phanLoai").oninput = e => { settings.pl = settings.pl||{}; settings.pl[loai]=e.target.value; store.set(K_SET, settings); };
-$("fastMode").onchange = e => { settings.fast=e.target.checked; store.set(K_SET, settings); };
-
-// ---------- Ghi nhận ----------
-function addRecord(code, qty, note){
-  const r={id:uid(), loai, ma:code, sl:qty, ghichu:note, nguoi:settings.name, kho:settings.kho, phanloai:curPL(), fmt:lastFmt, tg:new Date().toISOString(), sent:false};
-  records.push(r); (codeIdx[loai] ||= new Set()).add(code); saveRecords(); updateLast(r);
-  $("lastCard").classList.remove("flash"); void $("lastCard").offsetWidth; $("lastCard").classList.add("flash");
-  lastFmt=""; scheduleSync();
-}
-function updateLast(r){
-  $("lastInfo").classList.remove("warnTxt");
-  r = r || [...records].reverse().find(x=>x.loai===loai);
-  $("lastCode").textContent = r ? r.ma : "—";
-  $("lastInfo").textContent = r ? `SL ${r.sl}${r.fmt?" · loại "+r.fmt:""} · ${fmtTime(r.tg)} · ${r.sent?"✓ đã gửi":"⏳ chờ gửi"}` : "Ấn [Quét] để bắt đầu";
-  const n = records.filter(x=>x.loai===loai).length;
-  $("btnList").textContent = `☰ Danh sách đã quét (${n})`;
-}
-
-// ---------- Danh sách ----------
-$("tabAll").onclick=()=>{listMode="all";$("tabAll").classList.add("on");$("tabSum").classList.remove("on");renderList();};
-$("tabSum").onclick=()=>{listMode="sum";$("tabSum").classList.add("on");$("tabAll").classList.remove("on");renderList();};
-function renderList(){
-  const ul=$("list"); ul.innerHTML="";
-  const rows=records.filter(x=>x.loai===loai);
-  $("listEmpty").hidden = rows.length>0;
-  if (listMode==="sum"){
-    const m=new Map();
-    rows.forEach(r=>{ const o=m.get(r.ma)||{ma:r.ma,sl:0,n:0}; o.sl+=Number(r.sl); o.n++; m.set(r.ma,o); });
-    [...m.values()].sort((a,b)=>a.ma.localeCompare(b.ma)).forEach(o=>{
-      const li=document.createElement("li");
-      li.innerHTML=`<div class="c"><b></b><span class="muted"></span></div>`;
-      li.querySelector("b").textContent=o.ma;
-      li.querySelector(".muted").textContent=`Tổng SL ${+o.sl.toFixed(3)} · ${o.n} lần quét`;
-      ul.appendChild(li);
-    });
-    return;
-  }
-  [...rows].reverse().forEach(r=>{
-    const li=document.createElement("li");
-    li.innerHTML=`<span class="st"></span><div class="c"><b></b><span class="muted"></span></div>`;
-    li.querySelector(".st").textContent = r.sent?"✅":"⏳";
-    li.querySelector("b").textContent=r.ma;
-    li.querySelector(".muted").textContent=`${r.phanloai?r.phanloai+" · ":""}SL ${r.sl} · ${fmtTime(r.tg)}${r.ghichu?" · "+r.ghichu:""}`;
-    if (!r.sent){
-      const d=document.createElement("button"); d.className="del"; d.textContent="✕"; d.ariaLabel="Xoá";
-      d.onclick=async()=>{ if(await ask("Xoá dòng này?", `${r.ma} (SL ${r.sl})`)){ records=records.filter(x=>x.id!==r.id); rebuildIdx(); saveRecords(); renderList(); refreshSync(); } };
-      li.appendChild(d);
-    }
-    ul.appendChild(li);
-  });
-}
-// ---------- File Excel .xlsx ----------
-const XLSX_COLS = [
-  {title:"Loại", type:"text", width:11}, {title:"Mã vạch", type:"text", width:24}, {title:"SL", type:"number", width:7},
-  {title:"Ghi chú", type:"text", width:20}, {title:"Người quét", type:"text", width:18}, {title:"Kho", type:"text", width:14},
-  {title:"Thời gian quét", type:"date", width:20}, {title:"Loại mã", type:"text", width:11},
-];
-function buildXlsx(rows){
-  const base = rows.map(r=>[LOAI[r.loai], r.ma, Number(r.sl), r.ghichu, r.nguoi, r.kho, new Date(r.tg), r.fmt||""]);
-  if (!hasPL()) return PFGXlsx.build({ sheetName: LOAI[loai], columns: XLSX_COLS, rows: base });
-  const cols=[...XLSX_COLS]; cols.splice(2,0,{title:"Phân loại", type:"text", width:18});
-  return PFGXlsx.build({ sheetName: LOAI[loai], columns: cols, rows: base.map((b,i)=>{ const x=[...b]; x.splice(2,0,rows[i].phanloai||""); return x; }) });
-}
-window.__pfgBuildXlsx = buildXlsx; // dùng cho kiểm thử
-// Gửi file qua bảng chia sẻ của điện thoại (Zalo, Mail…). Trả về true nếu đã gửi/lưu, false nếu người dùng huỷ.
-async function shareRows(rows, tag){
-  const d=new Date(), p2=n=>String(n).padStart(2,"0");
-  const ten=settings.name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d").replace(/Đ/g,"D").replace(/[^A-Za-z0-9]/g,"");
-  const name=`${loai}_${tag}_${ten}_${d.getFullYear()}${p2(d.getMonth()+1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}.xlsx`;
-  const file=new File([buildXlsx(rows)], name, {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
-  if (navigator.canShare && navigator.canShare({files:[file]})){
-    try{ await navigator.share({files:[file], title:name}); return true; }
-    catch(e){ if (e.name==="AbortError") return false; }
-  }
-  const a=document.createElement("a"); a.href=URL.createObjectURL(file); a.download=name; a.click();
-  setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
-  return true;
-}
-function markSent(rows){
-  const ids=new Set(rows.map(r=>r.id));
-  records.forEach(r=>{ if(ids.has(r.id)) r.sent=true; });
-  saveRecords(); renderList(); refreshSync();
-}
-// Gửi ngay: file Excel gồm các dòng CHƯA gửi
-$("btnSync").onclick=async()=>{
-  const rows=records.filter(x=>x.loai===loai && !x.sent);
-  if (!rows.length){ toast("Không còn dòng nào chưa gửi. Muốn gửi lại cả danh sách: bấm biểu tượng chia sẻ ở trên."); return; }
-  if (await shareRows(rows, "MOI")){ markSent(rows); toast(`Đã gửi ${rows.length} dòng`); }
-  if (CFG.API_URL) syncNow();
-};
-// Chia sẻ toàn bộ danh sách của nghiệp vụ
-$("btnShareAll").onclick=async()=>{
-  const rows=records.filter(x=>x.loai===loai);
-  if (!rows.length){ toast("Chưa có dữ liệu"); return; }
-  if (await shareRows(rows, "TOANBO")){ markSent(rows); toast(`Đã gửi toàn bộ ${rows.length} dòng`); }
-};
-// Xoá toàn bộ: chỉ cho xoá khi TẤT CẢ đã gửi
-$("btnTrash").onclick=async()=>{
-  const rows=records.filter(x=>x.loai===loai);
-  if (!rows.length){ toast("Danh sách đang trống"); return; }
-  const unsent=rows.filter(r=>!r.sent).length;
-  if (unsent){ await ask("Bạn không xoá được.", `Còn ${unsent} dòng chưa gửi. Hãy bấm "Gửi ngay" trước.`, {yes:null}); return; }
-  if (await ask("Bạn có đồng ý xoá file không?", `Xoá ${rows.length} dòng ${LOAI[loai]} khỏi máy.`, {yes:"Xác nhận", no:"Huỷ"})){
-    records=records.filter(x=>x.loai!==loai); rebuildIdx(); saveRecords(); renderList(); refreshSync(); toast("Đã xoá");
-  }
-};
-
-// ---------- Đồng bộ Google Sheets ----------
-let syncing=false, lastErr="";
-function refreshSync(){
-  const inLoai = (cur==="scan"||cur==="list") && loai;
-  const pend=records.filter(r=>!r.sent && (!inLoai || r.loai===loai)).length;
-  const bar=$("syncBar");
-  if (!CFG.API_URL) bar.textContent = pend ? `⏳ ${pend} dòng ${inLoai?LOAI[loai]+" ":""}chưa gửi — vào Danh sách, bấm Gửi ngay` : `✅ ${inLoai?LOAI[loai]+": ":""}không có dòng nào chưa gửi`;
-  else if (syncing) bar.textContent="⇪ Đang gửi…";
-  else if (pend===0) bar.textContent="✅ Đã gửi hết lên Google Sheets";
-  else bar.textContent=`⏳ ${pend} dòng chờ gửi${lastErr?" · lỗi: "+lastErr:""}${navigator.onLine?"":" · mất mạng"}`;
-  renderBadges();
-}
-function renderBadges(){
-  Object.keys(LOAI).forEach(k=>{
-    const b=$("b-"+k); if(!b) return;
-    const p=records.filter(r=>r.loai===k && !r.sent).length;
-    b.hidden = p===0; b.textContent = p+" chờ gửi";
-  });
-}
-// Gom các lần quét liên tiếp thành 1 lần gửi (đỡ gọi Google nhiều lần khi quét nhanh)
-let syncTimer=null;
-function scheduleSync(){ refreshSync(); clearTimeout(syncTimer); syncTimer=setTimeout(syncNow, 1200); }
-async function syncNow(){
-  refreshSync();
-  if (syncing || !CFG.API_URL || !navigator.onLine) return;
-  const pend=records.filter(r=>!r.sent).slice(0,200);
-  if (!pend.length) return;
-  syncing=true; refreshSync();
-  try{
-    const res=await fetch(CFG.API_URL,{method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"},
-      body:JSON.stringify({token:CFG.TOKEN, rows:pend.map(({sent,...r})=>r)})});
-    const j=await res.json();
-    if (!j.ok) throw new Error(j.error||"máy chủ từ chối");
-    const okIds=new Set(j.saved||[]);
-    records.forEach(r=>{ if(okIds.has(r.id)) r.sent=true; });
-    saveRecords(); lastErr="";
-  }catch(e){ lastErr=(e.message||"không kết nối được").slice(0,60); }
-  syncing=false; refreshSync();
-  if (cur==="list") renderList();
-  if (cur==="scan") updateLast();
-  if (!lastErr && records.some(r=>!r.sent)) setTimeout(syncNow, 300); // còn lô sau
-}
-window.addEventListener("online", syncNow);
-window.addEventListener("offline", refreshSync);
-document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible") syncNow(); else stopScan(); });
-setInterval(syncNow, 30000);
-
-// ---------- Khởi động ----------
-$("fastMode").checked = !!settings.fast;
-// Tự kiểm tra đủ file trên máy chủ (hay quên upload khi cập nhật)
-const REQUIRED_FILES = ["config.js","xlsx-lite.js","scan-worker.js","zxing-reader.js","zxing_reader.wasm","manifest.webmanifest","sw.js"];
-let missingFiles = [];
-async function checkFiles(){
-  if (!navigator.onLine) return;
-  const miss = [];
-  await Promise.all(REQUIRED_FILES.map(f => fetch(f+"?check="+Date.now(), {method:"HEAD", cache:"no-store"})
-    .then(r => { if (!r.ok) miss.push(f); }).catch(()=>{})));
-  missingFiles = miss.sort();
-  if (miss.length){
-    const bar=$("fileWarn"); bar.hidden=false;
-    bar.textContent = "⛔ Trên GitHub đang THIẾU file: " + missingFiles.join(", ") + ". App sẽ không quét được cho tới khi upload đủ.";
-  }
-}
-checkFiles();
-refreshSync(); syncNow();
-if (!settings.name) show("set");
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
-</script>
+<script src="app.js"></script>
 </body>
 </html>
