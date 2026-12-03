@@ -1,5 +1,5 @@
 // Service worker: cho app mở được cả khi mạng yếu. Mỗi lần sửa app, tăng số VERSION.
-const VERSION = "pfg-v6";
+const VERSION = "pfg-v7";
 const FILES = ["./", "index.html", "config.js", "zxing-reader.js", "zxing_reader.wasm", "scan-worker.js", "xlsx-lite.js", "manifest.webmanifest",
   "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 

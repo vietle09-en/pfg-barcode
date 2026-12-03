@@ -92,6 +92,7 @@
 <!-- MÀN HÌNH QUÉT -->
 <section class="screen" id="scr-scan">
   <div id="reader"><video id="video" playsinline muted autoplay></video><div id="guide"></div><div class="hint">Ấn [Quét] để bắt đầu</div></div>
+  <div class="card" id="plCard" hidden style="padding:10px 16px"><input id="phanLoai" placeholder="Nhập phân loại" autocomplete="off" style="border:0;border-bottom:2px solid #111;border-radius:0;padding:8px 2px"></div>
   <div class="card last" id="lastCard">
     <div class="muted">Mã vừa quét</div>
     <b id="lastCode">—</b>
@@ -216,6 +217,11 @@ function warnDup(code){
   $("lastCard").classList.remove("dup","flash"); void $("lastCard").offsetWidth; $("lastCard").classList.add("dup");
 }
 
+// ---------- Phân loại (chỉ Nhập kho, Kiểm kê) ----------
+const PL_LOAI = ["NHAP","KIEMKE"];
+const hasPL = () => PL_LOAI.includes(loai);
+const curPL = () => hasPL() ? $("phanLoai").value.trim() : "";
+
 // ---------- Điều hướng ----------
 let cur = "home", loai = null, listMode = "all";
 function show(scr){
@@ -231,6 +237,7 @@ function show(scr){
   if (scr!=="scan") stopScan();
   lastHit={code:"",seen:0};   // đổi màn hình/nghiệp vụ thì quên mã vừa thấy
   if (scr==="list") renderList();
+  if (scr==="scan"){ const pl=hasPL(); $("plCard").hidden=!pl; $("phanLoai").value = pl ? ((settings.pl||{})[loai]||"") : ""; }
   if (scr==="home") renderBadges();
   refreshSync();
   if (scr==="set") renderSettings();
@@ -402,11 +409,12 @@ $("fOk").onclick = () => {
   if (hasCode(loai, code)){ errBeep(); toast("Mã này đã được quét", 2000); return; }
   addRecord(code, qty, $("fNote").value.trim()); closeSheet();
 };
+$("phanLoai").oninput = e => { settings.pl = settings.pl||{}; settings.pl[loai]=e.target.value; store.set(K_SET, settings); };
 $("fastMode").onchange = e => { settings.fast=e.target.checked; store.set(K_SET, settings); };
 
 // ---------- Ghi nhận ----------
 function addRecord(code, qty, note){
-  const r={id:uid(), loai, ma:code, sl:qty, ghichu:note, nguoi:settings.name, kho:settings.kho, fmt:lastFmt, tg:new Date().toISOString(), sent:false};
+  const r={id:uid(), loai, ma:code, sl:qty, ghichu:note, nguoi:settings.name, kho:settings.kho, phanloai:curPL(), fmt:lastFmt, tg:new Date().toISOString(), sent:false};
   records.push(r); (codeIdx[loai] ||= new Set()).add(code); saveRecords(); updateLast(r);
   $("lastCard").classList.remove("flash"); void $("lastCard").offsetWidth; $("lastCard").classList.add("flash");
   lastFmt=""; scheduleSync();
@@ -444,7 +452,7 @@ function renderList(){
     li.innerHTML=`<span class="st"></span><div class="c"><b></b><span class="muted"></span></div>`;
     li.querySelector(".st").textContent = r.sent?"✅":"⏳";
     li.querySelector("b").textContent=r.ma;
-    li.querySelector(".muted").textContent=`SL ${r.sl} · ${fmtTime(r.tg)}${r.ghichu?" · "+r.ghichu:""}`;
+    li.querySelector(".muted").textContent=`${r.phanloai?r.phanloai+" · ":""}SL ${r.sl} · ${fmtTime(r.tg)}${r.ghichu?" · "+r.ghichu:""}`;
     if (!r.sent){
       const d=document.createElement("button"); d.className="del"; d.textContent="✕"; d.ariaLabel="Xoá";
       d.onclick=async()=>{ if(await ask("Xoá dòng này?", `${r.ma} (SL ${r.sl})`)){ records=records.filter(x=>x.id!==r.id); rebuildIdx(); saveRecords(); renderList(); refreshSync(); } };
@@ -460,8 +468,10 @@ const XLSX_COLS = [
   {title:"Thời gian quét", type:"date", width:20}, {title:"Loại mã", type:"text", width:11},
 ];
 function buildXlsx(rows){
-  return PFGXlsx.build({ sheetName: LOAI[loai], columns: XLSX_COLS,
-    rows: rows.map(r=>[LOAI[r.loai], r.ma, Number(r.sl), r.ghichu, r.nguoi, r.kho, new Date(r.tg), r.fmt||""]) });
+  const base = rows.map(r=>[LOAI[r.loai], r.ma, Number(r.sl), r.ghichu, r.nguoi, r.kho, new Date(r.tg), r.fmt||""]);
+  if (!hasPL()) return PFGXlsx.build({ sheetName: LOAI[loai], columns: XLSX_COLS, rows: base });
+  const cols=[...XLSX_COLS]; cols.splice(2,0,{title:"Phân loại", type:"text", width:18});
+  return PFGXlsx.build({ sheetName: LOAI[loai], columns: cols, rows: base.map((b,i)=>{ const x=[...b]; x.splice(2,0,rows[i].phanloai||""); return x; }) });
 }
 window.__pfgBuildXlsx = buildXlsx; // dùng cho kiểm thử
 // Gửi file qua bảng chia sẻ của điện thoại (Zalo, Mail…). Trả về true nếu đã gửi/lưu, false nếu người dùng huỷ.
