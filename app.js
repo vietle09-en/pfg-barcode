@@ -40,6 +40,25 @@ const saveRecords = () => {
   if (!ok){ toast("⛔ Bộ nhớ máy đầy — chưa lưu được. Hãy Gửi ngay rồi xoá bớt danh sách.", 5000); }
   return ok;
 };
+// ---------- Lịch sử khoá trên máy (vẫn giữ sau khi xoá danh sách) ----------
+// Nhập kho, Xuất kho: khoá vĩnh viễn · Kiểm kê: khoá theo đợt
+const K_HIST = "pfg_hist_v1", HIST_LOAI = ["NHAP","XUAT","KIEMKE"];
+let hist = store.get(K_HIST, null);
+if (!hist || typeof hist!=="object") hist = {};
+HIST_LOAI.forEach(k=>{ if(!Array.isArray(hist[k])) hist[k]=[]; });
+const saveHist = () => store.set(K_HIST, hist);
+function histAdd(lo, codes){ const st=new Set(hist[lo]); codes.forEach(c=>st.add(c)); hist[lo]=[...st]; saveHist(); }
+function histDel(lo, code){ hist[lo]=hist[lo].filter(c=>c!==code); saveHist(); }
+// Đợt kiểm kê do máy chủ quyết định (chưa nối máy chủ: đợt kết thúc khi xoá danh sách Kiểm kê)
+const curDot = () => API_URL ? (settings.dot||"") : "";
+function setDot(d){
+  if (typeof d!=="string" || !d || d===settings.dot) return;
+  settings.dot=d; store.set(K_SET, settings);
+  hist.KIEMKE=[]; saveHist(); rebuildIdx();
+}
+// Mở khoá 1 lần (sau khi quản lý mở khoá hàng trả về)
+const allowOnce = {NHAP:new Set(), XUAT:new Set(), KIEMKE:new Set()};
+
 // ID ngẫu nhiên an toàn (crypto) để chống trùng khi gửi lại
 const uid = () => { const a=new Uint32Array(2); crypto.getRandomValues(a); return Date.now().toString(36)+"-"+a[0].toString(36)+a[1].toString(36); };
 
@@ -81,14 +100,23 @@ function errBeep(){
 
 // ---------- Chỉ mục chống trùng mã (theo từng nghiệp vụ) — tra cứu tức thì ----------
 let codeIdx = {};
-function rebuildIdx(){ codeIdx={}; records.forEach(r=>{ (codeIdx[r.loai] ||= new Set()).add(r.ma); }); }
-const hasCode = (lo, ma) => !!(codeIdx[lo] && codeIdx[lo].has(ma));
+function rebuildIdx(){
+  codeIdx={};
+  HIST_LOAI.forEach(k=>{ codeIdx[k]=new Set(hist[k]); });
+  records.forEach(r=>{
+    if (r.loai==="KIEMKE" && (r.dot||"")!==curDot()) return;   // kiểm kê đợt cũ không khoá đợt mới
+    (codeIdx[r.loai] ||= new Set()).add(r.ma);
+  });
+}
+const hasCode = (lo, ma) => !(allowOnce[lo] && allowOnce[lo].has(ma)) && !!(codeIdx[lo] && codeIdx[lo].has(ma));
 rebuildIdx();
 function warnDup(code){
   errBeep(); toast("Mã này đã được quét", 2000);
   $("lastCode").textContent=code;
   $("lastInfo").textContent="⚠︎ Mã này đã được quét"; $("lastInfo").classList.add("warnTxt");
   $("lastCard").classList.remove("dup","flash"); void $("lastCard").offsetWidth; $("lastCard").classList.add("dup");
+  const can = !!API_URL && (loai==="NHAP" || loai==="XUAT");
+  $("btnUnlock").hidden = !can; $("btnUnlock").dataset.ma = code;
 }
 
 // ---------- Phân loại (Nhập kho, Xuất kho, Kiểm kê) ----------
@@ -132,6 +160,7 @@ function renderSettings(){
   $("setFmt").value = fmtKey();
   sel.value = settings.kho; sel.parentElement.querySelector("label:nth-of-type(2)");
   sel.disabled = !(CFG.KHO||[]).length;
+  $("dotCard").hidden = !API_URL; $("dotNow").textContent = settings.dot || "(chưa nhận từ máy chủ)";
   $("setApi").textContent = API_URL ? "Đã cấu hình máy chủ Google Sheets." : "Gửi dữ liệu bằng file Excel qua nút Gửi ngay (chưa nối Google Sheets).";
 }
 $("btnSave").onclick = () => {
@@ -288,19 +317,21 @@ $("fastMode").onchange = e => { settings.fast=e.target.checked; store.set(K_SET,
 
 // ---------- Ghi nhận ----------
 function addRecord(code, qty, note){
-  const r={id:uid(), loai, ma:code, sl:qty, ghichu:note, nguoi:settings.name, kho:settings.kho, phanloai:curPL(), fmt:lastFmt, tg:new Date().toISOString(), sent:false};
+  const r={id:uid(), loai, ma:code, sl:qty, ghichu:note, nguoi:settings.name, kho:settings.kho, phanloai:curPL(), fmt:lastFmt, dot: loai==="KIEMKE" ? curDot() : "", tg:new Date().toISOString(), sent:false};
   records.push(r);
   if (!saveRecords()){ records.pop(); errBeep(); return false; }   // bộ nhớ đầy: hoàn tác, không ghi nhận giả
+  allowOnce[loai].delete(code);
   (codeIdx[loai] ||= new Set()).add(code); updateLast(r);
   $("lastCard").classList.remove("flash"); void $("lastCard").offsetWidth; $("lastCard").classList.add("flash");
   lastFmt=""; scheduleSync();
   return true;
 }
 function updateLast(r){
-  $("lastInfo").classList.remove("warnTxt");
+  $("lastInfo").classList.remove("warnTxt"); $("btnUnlock").hidden = true;
   r = r || [...records].reverse().find(x=>x.loai===loai);
   $("lastCode").textContent = r ? r.ma : "—";
-  $("lastInfo").textContent = r ? `SL ${r.sl}${r.fmt?" · loại "+r.fmt:""} · ${fmtTime(r.tg)} · ${r.sent?"✓ đã gửi":"⏳ chờ gửi"}` : "Ấn [Quét] để bắt đầu";
+  const srvTxt = r && API_URL ? (r.srv==="ok" ? " · ✓ máy chủ xác nhận" : " · 🔄 chờ máy chủ") : "";
+  $("lastInfo").textContent = r ? `SL ${r.sl}${r.fmt?" · loại "+r.fmt:""} · ${fmtTime(r.tg)}${srvTxt} · ${r.sent?"✓ đã gửi":"⏳ chờ gửi"}` : "Ấn [Quét] để bắt đầu";
   const n = records.filter(x=>x.loai===loai).length;
   $("btnList").textContent = `☰ Danh sách đã quét (${n})`;
 }
@@ -327,12 +358,20 @@ function renderList(){
   [...rows].reverse().forEach(r=>{
     const li=document.createElement("li");
     li.innerHTML=`<span class="st"></span><div class="c"><b></b><span class="muted"></span></div>`;
-    li.querySelector(".st").textContent = r.sent?"✅":"⏳";
+    li.querySelector(".st").textContent = r.sent ? "✅" : (API_URL && r.srv!=="ok" ? "🔄" : "⏳");
     li.querySelector("b").textContent=r.ma;
     li.querySelector(".muted").textContent=`${r.phanloai?r.phanloai+" · ":""}SL ${r.sl} · ${fmtTime(r.tg)}${r.ghichu?" · "+r.ghichu:""}`;
     if (!r.sent){
       const d=document.createElement("button"); d.className="del"; d.textContent="✕"; d.ariaLabel="Xoá";
-      d.onclick=async()=>{ if(await ask("Xoá dòng này?", `${r.ma} (SL ${r.sl})`)){ records=records.filter(x=>x.id!==r.id); rebuildIdx(); saveRecords(); renderList(); refreshSync(); } };
+      d.onclick=async()=>{
+        if (!await ask("Xoá dòng này?", `${r.ma} (SL ${r.sl})`)) return;
+        if (API_URL && syncing){ toast("Đang gửi lên máy chủ, thử lại sau vài giây"); return; }
+        if (API_URL && r.srv==="ok"){
+          const j=await api({action:"cancel", ids:[r.id]});
+          if (!j || j.ok!==true){ toast("Cần mạng để huỷ dòng đã đăng ký trên máy chủ"+(j&&j.error?" ("+clean(j.error,60)+")":"")); return; }
+        }
+        records=records.filter(x=>x.id!==r.id); rebuildIdx(); saveRecords(); renderList(); refreshSync();
+      };
       li.appendChild(d);
     }
     ul.appendChild(li);
@@ -371,17 +410,22 @@ function markSent(rows){
   saveRecords(); renderList(); refreshSync();
 }
 // Gửi ngay: file Excel gồm các dòng CHƯA gửi
+// Có máy chủ: chỉ đưa vào file những dòng máy chủ đã xác nhận KHÔNG TRÙNG
+const confirmed = r => !API_URL || r.srv==="ok";
 $("btnSync").onclick=async()=>{
-  const rows=records.filter(x=>x.loai===loai && !x.sent);
-  if (!rows.length){ toast("Không còn dòng nào chưa gửi. Muốn gửi lại cả danh sách: bấm biểu tượng chia sẻ ở trên."); return; }
-  if (await shareRows(rows, "MOI")){ markSent(rows); toast(`Đã gửi ${rows.length} dòng`); }
+  const all=records.filter(x=>x.loai===loai && !x.sent), rows=all.filter(confirmed), wait=all.length-rows.length;
+  if (!rows.length){
+    toast(wait ? `${wait} dòng đang chờ máy chủ kiểm tra trùng (cần mạng) — chưa gửi được.` : "Không còn dòng nào chưa gửi. Muốn gửi lại cả danh sách: bấm biểu tượng chia sẻ ở trên.", 3500);
+    if (API_URL) syncNow(); return;
+  }
+  if (await shareRows(rows, "MOI")){ markSent(rows); toast(`Đã gửi ${rows.length} dòng`+(wait?` · còn ${wait} dòng chờ máy chủ`:"")); }
   if (API_URL) syncNow();
 };
 // Chia sẻ toàn bộ danh sách của nghiệp vụ
 $("btnShareAll").onclick=async()=>{
-  const rows=records.filter(x=>x.loai===loai);
-  if (!rows.length){ toast("Chưa có dữ liệu"); return; }
-  if (await shareRows(rows, "TOANBO")){ markSent(rows); toast(`Đã gửi toàn bộ ${rows.length} dòng`); }
+  const all=records.filter(x=>x.loai===loai), rows=all.filter(confirmed), wait=all.length-rows.length;
+  if (!rows.length){ toast(wait ? `${wait} dòng đang chờ máy chủ kiểm tra trùng (cần mạng).` : "Chưa có dữ liệu"); return; }
+  if (await shareRows(rows, "TOANBO")){ markSent(rows); toast(`Đã gửi toàn bộ ${rows.length} dòng`+(wait?` · còn ${wait} dòng chờ máy chủ`:"")); }
 };
 // Xoá toàn bộ: chỉ cho xoá khi TẤT CẢ đã gửi
 $("btnTrash").onclick=async()=>{
@@ -390,6 +434,8 @@ $("btnTrash").onclick=async()=>{
   const unsent=rows.filter(r=>!r.sent).length;
   if (unsent){ await ask("Bạn không xoá được.", `Còn ${unsent} dòng chưa gửi. Hãy bấm "Gửi ngay" trước.`, {yes:null}); return; }
   if (await ask("Bạn có đồng ý xoá file không?", `Xoá ${rows.length} dòng ${LOAI[loai]} khỏi máy.`, {yes:"Xác nhận", no:"Huỷ"})){
+    // Nhập/Xuất: khoá vĩnh viễn. Kiểm kê: có máy chủ thì khoá hết đợt; chưa nối máy chủ thì xoá = kết thúc đợt
+    if (loai!=="KIEMKE" || API_URL) histAdd(loai, rows.filter(r=>loai!=="KIEMKE" || (r.dot||"")===curDot()).map(r=>r.ma));
     records=records.filter(x=>x.loai!==loai); rebuildIdx(); saveRecords(); renderList(); refreshSync(); toast("Đã xoá");
   }
 };
@@ -402,9 +448,12 @@ function refreshSync(){
   const bar=$("syncBar");
   if (API_PROBLEM) bar.textContent = `⚠︎ Không gửi Google Sheets: ${API_PROBLEM}. Dữ liệu vẫn gửi bằng Excel qua nút Gửi ngay.`;
   else if (!API_URL) bar.textContent = pend ? `⏳ ${pend} dòng ${inLoai?LOAI[loai]+" ":""}chưa gửi — vào Danh sách, bấm Gửi ngay` : `✅ ${inLoai?LOAI[loai]+": ":""}không có dòng nào chưa gửi`;
-  else if (syncing) bar.textContent="⇪ Đang gửi…";
-  else if (pend===0) bar.textContent="✅ Đã gửi hết lên Google Sheets";
-  else bar.textContent=`⏳ ${pend} dòng chờ gửi${lastErr?" · lỗi: "+lastErr:""}${navigator.onLine?"":" · mất mạng"}`;
+  else if (syncing) bar.textContent="🔄 Đang kiểm tra trùng với máy chủ…";
+  else {
+    const wait=records.filter(r=>r.srv!=="ok" && (!inLoai || r.loai===loai)).length;
+    if (wait) bar.textContent=`🔄 ${wait} dòng chờ máy chủ kiểm tra trùng${lastErr?" · lỗi: "+lastErr:""}${navigator.onLine?"":" · mất mạng"}`;
+    else bar.textContent = pend ? `✅ Máy chủ đã xác nhận · ${pend} dòng chưa gửi Excel — bấm Gửi ngay` : "✅ Máy chủ đã xác nhận hết, không còn dòng chưa gửi";
+  }
   renderBadges();
 }
 function renderBadges(){
@@ -414,34 +463,104 @@ function renderBadges(){
     b.hidden = p===0; b.textContent = p+" chờ gửi";
   });
 }
-// Gom các lần quét liên tiếp thành 1 lần gửi (đỡ gọi Google nhiều lần khi quét nhanh)
-let syncTimer=null;
-function scheduleSync(){ refreshSync(); clearTimeout(syncTimer); syncTimer=setTimeout(syncNow, 1200); }
-async function syncNow(){
-  refreshSync();
-  if (syncing || !API_URL || !navigator.onLine) return;
-  const pend=records.filter(r=>!r.sent).slice(0,200);
-  if (!pend.length) return;
-  syncing=true; refreshSync();
+// Gọi máy chủ Google Apps Script (luôn kèm TOKEN; không gửi cookie/địa chỉ trang)
+async function api(payload){
+  if (!API_URL) return null;
+  if (!navigator.onLine) return {ok:false, error:"mất mạng"};
   try{
     const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(), 20000);
     const res=await fetch(API_URL,{method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"},
       credentials:"omit", cache:"no-store", referrerPolicy:"no-referrer", signal:ctl.signal,
-      body:JSON.stringify({token:CFG.TOKEN, rows:pend.map(({sent,...r})=>r)})});
+      body:JSON.stringify({...payload, token:CFG.TOKEN})});
     clearTimeout(to);
     const j=await res.json();
-    if (!j || j.ok!==true) throw new Error(clean(j && j.error, 60)||"máy chủ từ chối");
-    // chỉ nhận ID đúng là của các dòng vừa gửi
-    const sentIds=new Set(pend.map(r=>r.id));
+    if (!j || typeof j!=="object") return {ok:false, error:"phản hồi lạ"};
+    if (typeof j.dot==="string") setDot(clean(j.dot, 40));
+    return j;
+  }catch(e){ return {ok:false, error:(e.message||"không kết nối được").slice(0,60)}; }
+}
+// Gom các lần quét liên tiếp thành 1 lần gửi
+let syncTimer=null;
+function scheduleSync(){ refreshSync(); clearTimeout(syncTimer); syncTimer=setTimeout(syncNow, 400); }
+async function syncNow(){
+  refreshSync();
+  if (syncing || !API_URL || !navigator.onLine) return;
+  const pend=records.filter(r=>r.srv!=="ok").slice(0,200);
+  if (!pend.length) return;
+  syncing=true; refreshSync();
+  const j=await api({action:"save", rows:pend.map(({sent,srv,...r})=>r)});
+  if (!j || j.ok!==true) lastErr=clean(j && j.error, 60)||"máy chủ từ chối";
+  else {
+    lastErr="";
+    const sentIds=new Set(pend.map(r=>r.id));       // chỉ nhận ID đúng là của các dòng vừa gửi
     const okIds=new Set((Array.isArray(j.saved)?j.saved:[]).filter(x=>typeof x==="string" && sentIds.has(x)));
-    records.forEach(r=>{ if(okIds.has(r.id)) r.sent=true; });
-    saveRecords(); lastErr="";
-  }catch(e){ lastErr=(e.message||"không kết nối được").slice(0,60); }
+    const dups=(Array.isArray(j.dup)?j.dup:[]).filter(d=>d && typeof d.id==="string" && sentIds.has(d.id));
+    records.forEach(r=>{ if(okIds.has(r.id)) r.srv="ok"; });
+    if (dups.length){
+      // Kiện đã được máy khác quét trong cùng nghiệp vụ -> huỷ dòng trên máy này
+      const dupIds=new Set(dups.map(d=>d.id)), removed=records.filter(r=>dupIds.has(r.id));
+      records=records.filter(r=>!dupIds.has(r.id));
+      removed.forEach(r=>{ if (r.loai!=="KIEMKE" || (r.dot||"")===curDot()) histAdd(r.loai, [r.ma]); });
+      rebuildIdx();
+      showServerDup(dups, removed);
+    }
+    saveRecords();
+  }
   syncing=false; refreshSync();
   if (cur==="list") renderList();
   if (cur==="scan") updateLast();
-  if (!lastErr && records.some(r=>!r.sent)) setTimeout(syncNow, 300); // còn lô sau
+  if (records.some(r=>r.srv!=="ok")){
+    clearTimeout(retryTimer);
+    retryTimer=setTimeout(syncNow, lastErr ? 5000 : 300);   // lỗi: thử lại sau 5 giây; còn lô sau: gửi tiếp
+  }
 }
+let retryTimer=null;
+async function showServerDup(dups, removed){
+  errBeep();
+  const d=dups[0], r=removed.find(x=>x.id===d.id) || {};
+  const by=clean(d.by, 50) || "máy khác", at=d.at ? fmtTime(d.at) : "";
+  const more = dups.length>1 ? ` (và ${dups.length-1} kiện khác)` : "";
+  const msg = `Kiện ${clean(d.ma,128)} (${LOAI[r.loai]||""}) đã được ${by} quét${at?" lúc "+at:""}${more}. Dòng trên máy này đã bị huỷ.`;
+  if (cur==="scan" && r.loai===loai){ warnDup(clean(d.ma,128)); }
+  const can = dups.length===1 && (r.loai==="NHAP" || r.loai==="XUAT");
+  const yes = await ask("Mã này đã được quét", msg, can ? {yes:"Mở khoá (quản lý)", no:"Đóng"} : {yes:null});
+  if (yes && can) openUnlock(r.loai, r.ma);
+}
+
+// ---------- Quản lý: mở khoá hàng trả về, mở đợt kiểm kê mới ----------
+function askQL(title, msg, needReason){
+  return new Promise(res=>{
+    $("qlTitle").textContent=title; $("qlMsg").textContent=msg;
+    $("qlPass").value=""; $("qlReason").value=""; $("qlReason").hidden=!needReason;
+    const done=v=>{ $("dlgQL").classList.remove("on"); $("qlPass").value=""; $("qlYes").onclick=$("qlNo").onclick=null; res(v); };
+    $("qlNo").onclick=()=>done(null);
+    $("qlYes").onclick=()=>{
+      const pass=$("qlPass").value, reason=clean($("qlReason").value, 200);
+      if (!pass){ toast("Nhập mật khẩu quản lý"); return; }
+      if (needReason && reason.length<3){ toast("Ghi lý do (ít nhất 3 ký tự)"); return; }
+      done({pass, reason});
+    };
+    $("dlgQL").classList.add("on"); setTimeout(()=>$("qlPass").focus(), 50);
+  });
+}
+async function openUnlock(lo, ma){
+  if (!API_URL){ toast("Cần nối Google Sheets để mở khoá"); return; }
+  const v=await askQL("Mở khoá kiện", `${LOAI[lo]} · ${ma}. Dùng cho hàng trả về / xuất nhầm. Mọi lần mở khoá đều được ghi lại trên Google Sheets.`, true);
+  if (!v) return;
+  const j=await api({action:"unlock", qlpass:v.pass, loai:lo, ma, reason:v.reason, nguoi:settings.name});
+  if (!j || j.ok!==true){ errBeep(); toast("Không mở khoá được: "+(clean(j&&j.error,60)||"lỗi")); return; }
+  histDel(lo, ma); allowOnce[lo].add(ma); rebuildIdx();
+  if (cur==="scan"){ $("btnUnlock").hidden=true; $("lastInfo").classList.remove("warnTxt"); $("lastInfo").textContent="🔓 Đã mở khoá — quét lại kiện này để ghi nhận"; }
+  toast("Đã mở khoá. Quét lại kiện để ghi nhận.");
+}
+$("btnUnlock").onclick=()=>openUnlock(loai, $("btnUnlock").dataset.ma);
+$("btnNewDot").onclick=async()=>{
+  const v=await askQL("Mở đợt kiểm kê mới", "Mọi điện thoại chuyển sang đợt mới: kiện đã kiểm ở đợt trước được quét lại.", false);
+  if (!v) return;
+  const j=await api({action:"newdot", qlpass:v.pass});
+  if (!j || j.ok!==true){ errBeep(); toast("Không mở được đợt mới: "+(clean(j&&j.error,60)||"lỗi")); return; }
+  renderSettings(); toast("Đã mở đợt "+settings.dot);
+};
 window.addEventListener("online", syncNow);
 window.addEventListener("offline", refreshSync);
 document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible") syncNow(); else stopScan(); });
@@ -465,5 +584,6 @@ async function checkFiles(){
 }
 checkFiles();
 refreshSync(); syncNow();
+if (API_URL) api({action:"info"}).then(()=>{ if (cur==="set") renderSettings(); });
 if (!settings.name) show("set");
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});

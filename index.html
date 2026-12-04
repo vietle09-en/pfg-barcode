@@ -43,6 +43,7 @@
     <div class="muted">Mã vừa quét</div>
     <b id="lastCode">—</b>
     <div class="muted" id="lastInfo"></div>
+    <button class="btn s-mt14" id="btnUnlock" hidden>🔓 Mở khoá kiện này (quản lý)</button>
   </div>
   <div class="row s-mb12">
     <button class="btn pri" id="btnScan">⛶ Quét</button>
@@ -73,7 +74,12 @@
     <p class="muted" id="setApi"></p>
     <button class="btn pri s-mt14" id="btnSave">Lưu</button>
   </div>
-  <p class="muted s-center">PFG Barcode PWA v1.1</p>
+  <div class="card" id="dotCard" hidden>
+    <div class="muted">Đợt kiểm kê hiện tại</div>
+    <b id="dotNow">—</b>
+    <button class="btn s-mt14" id="btnNewDot">Mở đợt kiểm kê mới (quản lý)</button>
+  </div>
+  <p class="muted s-center">PFG Barcode PWA v1.2</p>
 </section>
 
 <!-- BẢNG NHẬP SỐ LƯỢNG -->
@@ -90,6 +96,12 @@
     </div>
   </div>
 </div>
+<div class="dlg" id="dlgQL"><div class="card">
+  <h3 id="qlTitle"></h3><p id="qlMsg"></p>
+  <input id="qlPass" type="password" placeholder="Mật khẩu quản lý" maxlength="64" autocomplete="off">
+  <input id="qlReason" class="s-mt14" placeholder="Lý do (bắt buộc)" maxlength="200" autocomplete="off">
+  <div class="row s-mt16"><button class="btn" id="qlNo">Huỷ</button><button class="btn pri" id="qlYes">Xác nhận</button></div>
+</div></div>
 <div class="dlg" id="dlg"><div class="card">
   <h3 id="dlgTitle"></h3><p id="dlgMsg"></p>
   <div class="row"><button class="btn" id="dlgNo">Huỷ</button><button class="btn red" id="dlgYes">Xác nhận</button></div>
