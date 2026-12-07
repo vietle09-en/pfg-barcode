@@ -128,9 +128,10 @@ function rebuildIdx(){
     (codeIdx[r.loai] ||= new Set()).add(r.ma);
   });
 }
-// Dời kính: không khoá — 1 kiện quét lại bao nhiêu lần cũng được (Cụ chốt 07/12/2026)
-const NO_LOCK = ["DOIKINH"];
-const hasCode = (lo, ma) => !NO_LOCK.includes(lo) && !(allowOnce[lo] && allowOnce[lo].has(ma)) && !!(codeIdx[lo] && codeIdx[lo].has(ma));
+// Dời kính: khoá theo CÙNG 1 người + CÙNG danh sách đang lưu trên máy (Cụ chốt 07/12/2026).
+// Xoá danh sách thì quét lại được; không ghi vào lịch sử khoá vĩnh viễn.
+const hasDoiKinh = ma => records.some(r=>r.loai==="DOIKINH" && r.ma===ma && r.nguoi===settings.name);
+const hasCode = (lo, ma) => lo==="DOIKINH" ? hasDoiKinh(ma) : !(allowOnce[lo] && allowOnce[lo].has(ma)) && !!(codeIdx[lo] && codeIdx[lo].has(ma));
 rebuildIdx();
 function warnDup(code){
   errBeep(); toast("Mã này đã được quét", 2000);
