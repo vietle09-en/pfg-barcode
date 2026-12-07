@@ -268,9 +268,11 @@ async function startScan(){
       navigator.mediaDevices.getUserMedia({audio:false, video:{facingMode:{ideal:"environment"}, width:{ideal:1920}, height:{ideal:1080}}})
     ]);
     if (my!==startToken || cur!=="scan"){ s.getTracks().forEach(t=>t.stop()); return; }  // đã rời màn quét
+    // Bấm Quét/đổi nghiệp vụ dồn dập: luồng camera cũ chưa tắt thì tắt trước, tránh camera bị giữ ngầm
+    if (stream && stream!==s) stopTracks(stream);
     stream=s; sendCfg();
     video.srcObject=stream; await video.play();
-    if (my!==startToken){ return; }
+    if (my!==startToken){ if (stream!==s) stopTracks(s); return; }
     const track=stream.getVideoTracks()[0];
     try{ await track.applyConstraints({advanced:[{focusMode:"continuous"}]}); }catch(e){}
     applyGuide(); $("reader").classList.add("live");
@@ -286,6 +288,7 @@ async function startScan(){
     console.warn(e);
   }
 }
+function stopTracks(s){ try{ s.getTracks().forEach(t=>t.stop()); }catch(e){} }
 function stopScan(){
   startToken++; scanning=false; busy=false;
   if (stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; }
