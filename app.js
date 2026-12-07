@@ -143,7 +143,7 @@ function warnDup(code){
 }
 
 // ---------- Phân loại (Nhập kho, Xuất kho, Kiểm kê) ----------
-const PL_LOAI = ["NHAP","XUAT","KIEMKE","DOIKINH"];
+const PL_LOAI = ["NHAP","KIEMKE","DOIKINH"];   // Xuất kho không nhập phân loại (Cụ chốt 07/12/2026)
 const hasPL = () => PL_LOAI.includes(loai);
 const curPL = () => hasPL() ? clean($("phanLoai").value, LIM.pl) : "";
 
@@ -307,8 +307,7 @@ function onDecoded(text, format){
   beep();
   guide.classList.remove("hit"); void guide.offsetWidth; guide.classList.add("hit");
   lastFmt = format || "";
-  if (settings.fast){ addRecord(code, 1, ""); }
-  else openSheet(code);
+  addRecord(code, 1, "");   // Quét nhanh luôn bật ngầm ở cả 4 nghiệp vụ (SL = 1, tự lưu, không hỏi) — Cụ chốt 07/12/2026
 }
 let lastFmt="";
 if (IS_DEV){ window.__pfgSimulateScan = onDecoded; window.__pfgScanStats = scanStats; } // chỉ dùng khi kiểm thử
@@ -332,7 +331,6 @@ $("fOk").onclick = () => {
   if (addRecord(code, qty, clean($("fNote").value, LIM.note))) closeSheet();
 };
 $("phanLoai").oninput = e => { settings.pl = settings.pl||{}; settings.pl[loai]=clean(e.target.value, LIM.pl); store.set(K_SET, settings); };
-$("fastMode").onchange = e => { settings.fast=e.target.checked; store.set(K_SET, settings); };
 
 // ---------- Ghi nhận ----------
 function addRecord(code, qty, note){
@@ -587,7 +585,6 @@ document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState=
 setInterval(syncNow, 30000);
 
 // ---------- Khởi động ----------
-$("fastMode").checked = !!settings.fast;
 // Tự kiểm tra đủ file trên máy chủ (hay quên upload khi cập nhật)
 const REQUIRED_FILES = ["config.js","app.js","app.css","xlsx-lite.js","scan-worker.js","zxing-reader.js","zxing_reader.wasm","manifest.webmanifest","sw.js"];
 let missingFiles = [];
