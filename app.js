@@ -128,7 +128,9 @@ function rebuildIdx(){
     (codeIdx[r.loai] ||= new Set()).add(r.ma);
   });
 }
-const hasCode = (lo, ma) => !(allowOnce[lo] && allowOnce[lo].has(ma)) && !!(codeIdx[lo] && codeIdx[lo].has(ma));
+// Dời kính: không khoá — 1 kiện quét lại bao nhiêu lần cũng được (Cụ chốt 07/12/2026)
+const NO_LOCK = ["DOIKINH"];
+const hasCode = (lo, ma) => !NO_LOCK.includes(lo) && !(allowOnce[lo] && allowOnce[lo].has(ma)) && !!(codeIdx[lo] && codeIdx[lo].has(ma));
 rebuildIdx();
 function warnDup(code){
   errBeep(); toast("Mã này đã được quét", 2000);
