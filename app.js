@@ -20,7 +20,7 @@ const LIM = {code:128, note:120, pl:60, name:50, qty:1000000};
 function clean(v, max){
   return String(v ?? "").replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, "").trim().slice(0, max);
 }
-const LOAI = {NHAP:"Nhập kho", XUAT:"Xuất kho", KIEMKE:"Kiểm kê"};
+const LOAI = {NHAP:"Nhập kho", XUAT:"Xuất kho", KIEMKE:"Kiểm kê", DOIKINH:"Dời kính"};
 const K_REC = "pfg_records_v1", K_SET = "pfg_settings_v1";
 const $ = id => document.getElementById(id);
 
@@ -35,6 +35,8 @@ if (!Array.isArray(records)) records = [];
 records = records.filter(r => r && typeof r==="object" && typeof r.ma==="string" && typeof r.id==="string");
 let settings = store.get(K_SET, null);
 if (!settings || typeof settings!=="object") settings = {name:"", kho:(CFG.KHO||[])[0]||"", fast:false};
+// Không còn chọn kho trong Cài đặt: luôn dùng kho mặc định trong config.js (cột Kho trong Excel giữ nguyên)
+if (!settings.kho) settings.kho = (CFG.KHO||[])[0]||"";
 const saveRecords = () => {
   const ok = store.set(K_REC, records);
   if (!ok){ toast("⛔ Bộ nhớ máy đầy — chưa lưu được. Hãy Gửi ngay rồi xoá bớt danh sách.", 5000); }
@@ -47,7 +49,7 @@ let hist = store.get(K_HIST, null);
 if (!hist || typeof hist!=="object") hist = {};
 HIST_LOAI.forEach(k=>{ if(!Array.isArray(hist[k])) hist[k]=[]; });
 const saveHist = () => store.set(K_HIST, hist);
-function histAdd(lo, codes){ const st=new Set(hist[lo]); codes.forEach(c=>st.add(c)); hist[lo]=[...st]; saveHist(); }
+function histAdd(lo, codes){ if (!HIST_LOAI.includes(lo)) return; const st=new Set(hist[lo]); codes.forEach(c=>st.add(c)); hist[lo]=[...st]; saveHist(); }
 function histDel(lo, code){ hist[lo]=hist[lo].filter(c=>c!==code); saveHist(); }
 // Đợt kiểm kê do máy chủ quyết định (chưa nối máy chủ: đợt kết thúc khi xoá danh sách Kiểm kê)
 const curDot = () => API_URL ? (settings.dot||"") : "";
@@ -57,7 +59,7 @@ function setDot(d){
   hist.KIEMKE=[]; saveHist(); rebuildIdx();
 }
 // Mở khoá 1 lần (sau khi quản lý mở khoá hàng trả về)
-const allowOnce = {NHAP:new Set(), XUAT:new Set(), KIEMKE:new Set()};
+const allowOnce = {NHAP:new Set(), XUAT:new Set(), KIEMKE:new Set(), DOIKINH:new Set()};
 
 // ID ngẫu nhiên an toàn (crypto) để chống trùng khi gửi lại
 const uid = () => { const a=new Uint32Array(2); crypto.getRandomValues(a); return Date.now().toString(36)+"-"+a[0].toString(36)+a[1].toString(36); };
@@ -77,8 +79,26 @@ function beep(){
     o.frequency.value=1800; g.gain.value=0.15; o.connect(g); g.connect(audioCtx.destination);
     o.start(); o.stop(audioCtx.currentTime+0.12);
   }catch(e){}
-  if (navigator.vibrate) navigator.vibrate(80);
+  haptic(150);
+  okFlash();
 }
+// Rung: Android dùng navigator.vibrate. iPhone (Safari) KHÔNG hỗ trợ vibrate -> thử cách bật/tắt công tắc
+// <input type="checkbox" switch> (iOS 18+ phát rung nhẹ). Không đảm bảo trên mọi đời iPhone.
+let hapticLbl=null;
+function haptic(ms){
+  try{
+    if (navigator.vibrate && navigator.vibrate(ms)) return;
+    if (!hapticLbl){
+      const id="pfgHaptic", cb=document.createElement("input");
+      cb.type="checkbox"; cb.id=id; cb.setAttribute("switch",""); cb.tabIndex=-1; cb.className="s-haptic"; cb.setAttribute("aria-hidden","true");
+      hapticLbl=document.createElement("label"); hapticLbl.htmlFor=id; hapticLbl.className="s-haptic"; hapticLbl.setAttribute("aria-hidden","true");
+      document.body.append(cb, hapticLbl);
+    }
+    hapticLbl.click();
+  }catch(e){}
+}
+// Màn hình nháy xanh khi quét thành công
+function okFlash(){ const f=$("okFlash"); if(!f) return; f.classList.remove("on"); void f.offsetWidth; f.classList.add("on"); }
 
 // Hộp thoại: ask(tiêu đề, nội dung, {yes:"Xác nhận", no:"Huỷ"}) -> Promise<true/false>. Truyền yes:null để chỉ có nút Đóng.
 function ask(title, msg, o={}){
@@ -120,7 +140,7 @@ function warnDup(code){
 }
 
 // ---------- Phân loại (Nhập kho, Xuất kho, Kiểm kê) ----------
-const PL_LOAI = ["NHAP","XUAT","KIEMKE"];
+const PL_LOAI = ["NHAP","XUAT","KIEMKE","DOIKINH"];
 const hasPL = () => PL_LOAI.includes(loai);
 const curPL = () => hasPL() ? clean($("phanLoai").value, LIM.pl) : "";
 
@@ -155,18 +175,13 @@ $("btnList").onclick = () => show("list");
 // ---------- Cài đặt ----------
 function renderSettings(){
   $("setName").value = settings.name;
-  const sel=$("setKho"); sel.innerHTML="";
-  (CFG.KHO||[]).forEach(k=>{ const o=document.createElement("option"); o.value=o.textContent=k; sel.appendChild(o); });
-  $("setFmt").value = fmtKey();
-  sel.value = settings.kho; sel.parentElement.querySelector("label:nth-of-type(2)");
-  sel.disabled = !(CFG.KHO||[]).length;
   $("dotCard").hidden = !API_URL; $("dotNow").textContent = settings.dot || "(chưa nhận từ máy chủ)";
   $("setApi").textContent = API_URL ? "Đã cấu hình máy chủ Google Sheets." : "Gửi dữ liệu bằng file Excel qua nút Gửi ngay (chưa nối Google Sheets).";
 }
 $("btnSave").onclick = () => {
   const n=clean($("setName").value, LIM.name);
   if (!n){ toast("Chưa nhập họ tên"); return; }
-  settings.name=n; settings.kho=$("setKho").value||""; settings.fmt=$("setFmt").value; store.set(K_SET, settings); sendCfg();
+  settings.name=n; store.set(K_SET, settings);
   toast("Đã lưu"); show("home");
 };
 
@@ -186,7 +201,8 @@ let stream=null, worker=null, workerReady=null, busy=false, frameCan=null, frame
 const video=$("video"), guide=$("guide");
 const scanStats={n:0, ms:0};
 
-function fmtKey(){ return FMT_SETS[settings.fmt] ? settings.fmt : "auto"; }
+// Loại mã cố định: tự nhận mã vạch thẳng + QR (không còn ô chọn trong Cài đặt)
+function fmtKey(){ return "auto"; }
 function applyGuide(){
   const r=REGIONS[fmtKey()];
   guide.style.width=(r.w*100)+"%"; guide.style.height=(r.h*100)+"%";
@@ -435,7 +451,8 @@ $("btnTrash").onclick=async()=>{
   if (unsent){ await ask("Bạn không xoá được.", `Còn ${unsent} dòng chưa gửi. Hãy bấm "Gửi ngay" trước.`, {yes:null}); return; }
   if (await ask("Bạn có đồng ý xoá file không?", `Xoá ${rows.length} dòng ${LOAI[loai]} khỏi máy.`, {yes:"Xác nhận", no:"Huỷ"})){
     // Nhập/Xuất: khoá vĩnh viễn. Kiểm kê: có máy chủ thì khoá hết đợt; chưa nối máy chủ thì xoá = kết thúc đợt
-    if (loai!=="KIEMKE" || API_URL) histAdd(loai, rows.filter(r=>loai!=="KIEMKE" || (r.dot||"")===curDot()).map(r=>r.ma));
+    // Dời kính: không khoá vĩnh viễn — xoá danh sách thì lần dời sau quét lại được
+    if (loai!=="DOIKINH" && (loai!=="KIEMKE" || API_URL)) histAdd(loai, rows.filter(r=>loai!=="KIEMKE" || (r.dot||"")===curDot()).map(r=>r.ma));
     records=records.filter(x=>x.loai!==loai); rebuildIdx(); saveRecords(); renderList(); refreshSync(); toast("Đã xoá");
   }
 };

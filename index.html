@@ -33,6 +33,7 @@
   <button class="card" data-go="NHAP">Nhập Kho <span class="badge" id="b-NHAP" hidden></span></button>
   <button class="card" data-go="XUAT">Xuất Kho <span class="badge" id="b-XUAT" hidden></span></button>
   <button class="card" data-go="KIEMKE">Kiểm Kê <span class="badge" id="b-KIEMKE" hidden></span></button>
+  <button class="card" data-go="DOIKINH">Dời Kính <span class="badge" id="b-DOIKINH" hidden></span></button>
 </section>
 
 <!-- MÀN HÌNH QUÉT -->
@@ -68,9 +69,6 @@
 <section class="screen" id="scr-set">
   <div class="card">
     <label>Họ tên người quét *</label><input id="setName" autocomplete="name" maxlength="50">
-    <label>Kho</label><select id="setKho"></select>
-    <label>Loại mã cần quét (chọn đúng loại thì quét nhanh hơn)</label>
-    <select id="setFmt"><option value="auto">Tự nhận: mã vạch thẳng + QR</option><option value="linear">Chỉ mã vạch thẳng (Code128, EAN…)</option><option value="qr">Chỉ QR / DataMatrix</option></select>
     <p class="muted" id="setApi"></p>
     <button class="btn pri s-mt14" id="btnSave">Lưu</button>
   </div>
@@ -79,7 +77,7 @@
     <b id="dotNow">—</b>
     <button class="btn s-mt14" id="btnNewDot">Mở đợt kiểm kê mới (quản lý)</button>
   </div>
-  <p class="muted s-center">PFG Barcode PWA v1.2</p>
+  <p class="muted s-center">PFG Barcode PWA v1.3</p>
 </section>
 
 <!-- BẢNG NHẬP SỐ LƯỢNG -->
@@ -107,6 +105,7 @@
   <div class="row"><button class="btn" id="dlgNo">Huỷ</button><button class="btn red" id="dlgYes">Xác nhận</button></div>
 </div></div>
 <div class="toast" id="toast"></div>
+<div id="okFlash" aria-hidden="true"></div>
 
 <script src="config.js"></script>
 <script src="xlsx-lite.js"></script>
