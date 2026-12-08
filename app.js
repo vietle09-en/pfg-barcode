@@ -628,6 +628,11 @@ async function checkFiles(){
   }
 }
 checkFiles();
+// Android mở link bên trong Zalo/Facebook (WebView): không có bảng chia sẻ -> báo + nút mở bằng Chrome
+if (/Android/i.test(navigator.userAgent) && !navigator.share){
+  $("inAppWarn").hidden=false;
+  $("openChrome").href = "intent://"+location.host+location.pathname+location.search+"#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url="+encodeURIComponent(location.href)+";end";
+}
 refreshSync(); syncNow();
 if (API_URL) api({action:"info"}).then(()=>{ if (cur==="set") renderSettings(); });
 if (!settings.name) show("set");
