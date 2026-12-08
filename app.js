@@ -410,19 +410,17 @@ function buildXlsx(rows){
   return PFGXlsx.build({ sheetName: LOAI[loai], columns: cols, rows: base.map((b,i)=>{ const x=[...b]; x.splice(2,0,rows[i].phanloai||""); return x; }) });
 }
 // File .csv cho Android (Chrome chỉ cho chia sẻ .csv, không cho .xlsx).
-// UTF-16LE + tab: Excel tiếng Việt mở đúng cột, đúng dấu (không phụ thuộc dấu phân cách ; hay ,).
-// Mã vạch ghi dạng ="..." để Excel giữ nguyên 16–19 số (không thành E+15). Ô chữ bắt đầu bằng = + - @ được thêm ' để chống chèn công thức.
+// UTF-8 có BOM + dấu phẩy (CSV chuẩn): Google Sheets trên điện thoại và Excel đều đọc đúng tiếng Việt.
+// Mã vạch ghi dạng ="..." để Excel/Google Sheets giữ nguyên 16–19 số (không thành E+15). Ô chữ bắt đầu bằng = + - @ được thêm ' để chống chèn công thức.
 function buildCsv(rows){
   const pl=hasPL(), p2=n=>String(n).padStart(2,"0");
-  const txt=v=>{ v=String(v??"").replace(/[\t\r\n]/g," "); if (/^[=+\-@]/.test(v)) v="'"+v; return /["]/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v; };
+  const txt=v=>{ v=String(v??"").replace(/[\t\r\n]/g," "); if (/^[=+\-@]/.test(v)) v="'"+v; return /[",;]/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v; };
   const code=v=>'"=""'+String(v??"").replace(/"/g,'""""')+'"""';
   const num=n=>Number.isInteger(n) ? String(n) : txt(String(n));
   const dt=iso=>{ const x=new Date(iso); return `${x.getFullYear()}-${p2(x.getMonth()+1)}-${p2(x.getDate())} ${p2(x.getHours())}:${p2(x.getMinutes())}:${p2(x.getSeconds())}`; };
   const head=["Loại","Mã vạch",...(pl?["Phân loại"]:[]),"SL","Ghi chú","Người quét","Kho","Thời gian quét","Loại mã"];
-  const lines=[head.map(txt).join("\t")].concat(rows.map(r=>[txt(LOAI[r.loai]), code(r.ma), ...(pl?[txt(r.phanloai||"")]:[]), num(Number(r.sl)), txt(r.ghichu), txt(r.nguoi), txt(r.kho), dt(r.tg), txt(r.fmt||"")].join("\t")));
-  const str="\uFEFF"+lines.join("\r\n")+"\r\n", buf=new Uint8Array(str.length*2);
-  for (let i=0;i<str.length;i++){ const c=str.charCodeAt(i); buf[2*i]=c&255; buf[2*i+1]=c>>8; }
-  return buf;
+  const lines=[head.map(txt).join(",")].concat(rows.map(r=>[txt(LOAI[r.loai]), code(r.ma), ...(pl?[txt(r.phanloai||"")]:[]), num(Number(r.sl)), txt(r.ghichu), txt(r.nguoi), txt(r.kho), dt(r.tg), txt(r.fmt||"")].join(",")));
+  return new TextEncoder().encode("\uFEFF"+lines.join("\r\n")+"\r\n");
 }
 if (IS_DEV){ window.__pfgBuildXlsx = buildXlsx; window.__pfgBuildCsv = buildCsv; } // chỉ dùng khi kiểm thử
 // Gửi file qua bảng chia sẻ của điện thoại (Zalo, Mail…). Trả về true nếu đã gửi/lưu, false nếu người dùng huỷ.
