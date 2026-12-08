@@ -43,7 +43,9 @@ const saveRecords = () => {
   return ok;
 };
 // ---------- Lịch sử khoá trên máy (vẫn giữ sau khi xoá danh sách) ----------
-// Nhập kho, Xuất kho: khoá vĩnh viễn · Kiểm kê: khoá theo đợt
+// Cụ chốt 08/12/2026 21:23: Nhập kho, Xuất kho, Kiểm kê KHÔNG còn khoá vĩnh viễn.
+// Trùng = mã đang có trong danh sách trên máy của nghiệp vụ đó. Gửi rồi xoá danh sách -> quét lại coi là mã mới.
+// (Lịch sử cũ vẫn để nguyên trong máy nhưng không dùng để chặn nữa.)
 const K_HIST = "pfg_hist_v1", HIST_LOAI = ["NHAP","XUAT","KIEMKE"];
 let hist = store.get(K_HIST, null);
 if (!hist || typeof hist!=="object") hist = {};
@@ -116,13 +118,14 @@ function errBeep(){
     o.type="square"; o.frequency.value=380; g.gain.value=0.12; o.connect(g); g.connect(audioCtx.destination);
     o.start(); o.stop(audioCtx.currentTime+0.35); }catch(e){}
   if (navigator.vibrate) navigator.vibrate([120,80,120]);
+  else { haptic(0); setTimeout(()=>haptic(0), 200); }   // iPhone: rung 2 nhịp (không đảm bảo mọi đời máy)
 }
 
 // ---------- Chỉ mục chống trùng mã (theo từng nghiệp vụ) — tra cứu tức thì ----------
 let codeIdx = {};
 function rebuildIdx(){
   codeIdx={};
-  HIST_LOAI.forEach(k=>{ codeIdx[k]=new Set(hist[k]); });
+  HIST_LOAI.forEach(k=>{ codeIdx[k]=new Set(); });
   records.forEach(r=>{
     if (r.loai==="KIEMKE" && (r.dot||"")!==curDot()) return;   // kiểm kê đợt cũ không khoá đợt mới
     (codeIdx[r.loai] ||= new Set()).add(r.ma);
@@ -134,9 +137,10 @@ const hasDoiKinh = ma => records.some(r=>r.loai==="DOIKINH" && r.ma===ma && r.ng
 const hasCode = (lo, ma) => lo==="DOIKINH" ? hasDoiKinh(ma) : !(allowOnce[lo] && allowOnce[lo].has(ma)) && !!(codeIdx[lo] && codeIdx[lo].has(ma));
 rebuildIdx();
 function warnDup(code){
-  errBeep(); toast("Mã này đã được quét", 2000);
+  const msg = loai==="DOIKINH" ? "Mã này đã được quét" : "Mã trùng lặp — đã có trong danh sách";
+  errBeep(); toast(msg, 2000);
   $("lastCode").textContent=code;
-  $("lastInfo").textContent="⚠︎ Mã này đã được quét"; $("lastInfo").classList.add("warnTxt");
+  $("lastInfo").textContent="⚠︎ "+msg; $("lastInfo").classList.add("warnTxt");
   $("lastCard").classList.remove("dup","flash"); void $("lastCard").offsetWidth; $("lastCard").classList.add("dup");
   const can = !!API_URL && (loai==="NHAP" || loai==="XUAT");
   $("btnUnlock").hidden = !can; $("btnUnlock").dataset.ma = code;
@@ -490,9 +494,7 @@ $("btnTrash").onclick=async()=>{
   const unsent=rows.filter(r=>!r.sent).length;
   if (unsent){ await ask("Bạn không xoá được.", `Còn ${unsent} dòng chưa gửi. Hãy bấm nút chia sẻ (góc trên) để gửi trước.`, {yes:null}); return; }
   if (await ask("Bạn có đồng ý xoá file không?", `Xoá ${rows.length} dòng ${LOAI[loai]} khỏi máy.`, {yes:"Xác nhận", no:"Huỷ"})){
-    // Nhập/Xuất: khoá vĩnh viễn. Kiểm kê: có máy chủ thì khoá hết đợt; chưa nối máy chủ thì xoá = kết thúc đợt
-    // Dời kính: không khoá vĩnh viễn — xoá danh sách thì lần dời sau quét lại được
-    if (loai!=="DOIKINH" && (loai!=="KIEMKE" || API_URL)) histAdd(loai, rows.filter(r=>loai!=="KIEMKE" || (r.dot||"")===curDot()).map(r=>r.ma));
+    // Xoá danh sách = hết trùng: quét lại các mã này được coi là mã mới (cả 4 nghiệp vụ, Cụ chốt 08/12/2026)
     records=records.filter(x=>x.loai!==loai); rebuildIdx(); saveRecords(); renderList(); refreshSync(); toast("Đã xoá");
   }
 };
