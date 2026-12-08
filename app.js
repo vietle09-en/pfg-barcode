@@ -410,7 +410,8 @@ function buildXlsx(rows){
   return PFGXlsx.build({ sheetName: LOAI[loai], columns: cols, rows: base.map((b,i)=>{ const x=[...b]; x.splice(2,0,rows[i].phanloai||""); return x; }) });
 }
 // File .csv cho Android (Chrome chỉ cho chia sẻ .csv, không cho .xlsx).
-// UTF-8 có BOM + dấu phẩy (CSV chuẩn): Google Sheets trên điện thoại và Excel đều đọc đúng tiếng Việt.
+// UTF-8 có BOM + dấu chấm phẩy ";": Excel máy tính cài vùng Việt Nam tách cột theo ";" (dấu phẩy bị dồn 1 cột — Cụ thử thật 08/12),
+// Google Sheets trên điện thoại tự nhận dấu phân cách.
 // Mã vạch ghi dạng ="..." để Excel/Google Sheets giữ nguyên 16–19 số (không thành E+15). Ô chữ bắt đầu bằng = + - @ được thêm ' để chống chèn công thức.
 function buildCsv(rows){
   const pl=hasPL(), p2=n=>String(n).padStart(2,"0");
@@ -419,7 +420,7 @@ function buildCsv(rows){
   const num=n=>Number.isInteger(n) ? String(n) : txt(String(n));
   const dt=iso=>{ const x=new Date(iso); return `${x.getFullYear()}-${p2(x.getMonth()+1)}-${p2(x.getDate())} ${p2(x.getHours())}:${p2(x.getMinutes())}:${p2(x.getSeconds())}`; };
   const head=["Loại","Mã vạch",...(pl?["Phân loại"]:[]),"SL","Ghi chú","Người quét","Kho","Thời gian quét","Loại mã"];
-  const lines=[head.map(txt).join(",")].concat(rows.map(r=>[txt(LOAI[r.loai]), code(r.ma), ...(pl?[txt(r.phanloai||"")]:[]), num(Number(r.sl)), txt(r.ghichu), txt(r.nguoi), txt(r.kho), dt(r.tg), txt(r.fmt||"")].join(",")));
+  const lines=[head.map(txt).join(";")].concat(rows.map(r=>[txt(LOAI[r.loai]), code(r.ma), ...(pl?[txt(r.phanloai||"")]:[]), num(Number(r.sl)), txt(r.ghichu), txt(r.nguoi), txt(r.kho), dt(r.tg), txt(r.fmt||"")].join(";")));
   return new TextEncoder().encode("\uFEFF"+lines.join("\r\n")+"\r\n");
 }
 if (IS_DEV){ window.__pfgBuildXlsx = buildXlsx; window.__pfgBuildCsv = buildCsv; } // chỉ dùng khi kiểm thử
