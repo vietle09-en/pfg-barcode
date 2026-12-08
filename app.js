@@ -432,10 +432,20 @@ function buildCsv(rows){
 }
 if (IS_DEV){ window.__pfgBuildXlsx = buildXlsx; window.__pfgBuildCsv = buildCsv; } // chỉ dùng khi kiểm thử
 // Gửi file qua bảng chia sẻ của điện thoại (Zalo, Mail…). Trả về true nếu đã gửi/lưu, false nếu người dùng huỷ.
-async function shareRows(rows, tag){
+// Tên file (Cụ chốt 08/12): nghiepvu_tennguoiquet_ngaythangnam_sttfilegui  (vd. NHAP_Vietle_08122026_1.csv)
+// STT file gửi đếm riêng theo nghiệp vụ + người quét + ngày, chỉ tăng khi gửi thành công.
+const K_FSTT = "pfg_filestt_v1";
+async function shareRows(rows){
   const d=new Date(), p2=n=>String(n).padStart(2,"0");
   const ten=settings.name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d").replace(/Đ/g,"D").replace(/[^A-Za-z0-9]/g,"");
-  const base=`${loai}_${tag}_${ten}_${d.getFullYear()}${p2(d.getMonth()+1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}`, name=base+".xlsx";
+  const ngay=`${p2(d.getDate())}${p2(d.getMonth()+1)}${d.getFullYear()}`, key=`${loai}_${ten}_${ngay}`;
+  const cnt=store.get(K_FSTT, {}), stt=(cnt.d===ngay && cnt[key]||0)+1;
+  const base=`${key}_${stt}`, name=base+".xlsx";
+  const ok = await shareFile(rows, base, name);
+  if (ok){ const c=(cnt.d===ngay)?cnt:{d:ngay}; c[key]=stt; store.set(K_FSTT, c); }
+  return ok;
+}
+async function shareFile(rows, base, name){
   const file=new File([buildXlsx(rows)], name, {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
   // iPhone/iPad (Safari): chia sẻ được .xlsx.
   // Chrome (Android…): canShare() báo được nhưng share() TỪ CHỐI .xlsx (NotAllowedError) -> gửi thẳng .csv (nằm trong danh sách Chrome cho phép).
@@ -469,14 +479,14 @@ $("btnSync").onclick=async()=>{
     toast(wait ? `${wait} dòng đang chờ máy chủ kiểm tra trùng (cần mạng) — chưa gửi được.` : "Không còn dòng nào chưa gửi. Muốn gửi lại cả danh sách: bấm biểu tượng chia sẻ ở trên.", 3500);
     if (API_URL) syncNow(); return;
   }
-  if (await shareRows(rows, "MOI")){ markSent(rows); toast(`Đã gửi ${rows.length} dòng`+(wait?` · còn ${wait} dòng chờ máy chủ`:"")); }
+  if (await shareRows(rows)){ markSent(rows); toast(`Đã gửi ${rows.length} dòng`+(wait?` · còn ${wait} dòng chờ máy chủ`:"")); }
   if (API_URL) syncNow();
 };
 // Chia sẻ toàn bộ danh sách của nghiệp vụ
 $("btnShareAll").onclick=async()=>{
   const all=records.filter(x=>x.loai===loai), rows=all.filter(confirmed), wait=all.length-rows.length;
   if (!rows.length){ toast(wait ? `${wait} dòng đang chờ máy chủ kiểm tra trùng (cần mạng).` : "Chưa có dữ liệu"); return; }
-  if (await shareRows(rows, "TOANBO")){ markSent(rows); toast(`Đã gửi toàn bộ ${rows.length} dòng`+(wait?` · còn ${wait} dòng chờ máy chủ`:"")); }
+  if (await shareRows(rows)){ markSent(rows); toast(`Đã gửi toàn bộ ${rows.length} dòng`+(wait?` · còn ${wait} dòng chờ máy chủ`:"")); }
 };
 // Xoá toàn bộ: chỉ cho xoá khi TẤT CẢ đã gửi
 $("btnTrash").onclick=async()=>{
