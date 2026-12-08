@@ -39,7 +39,7 @@ if (!settings || typeof settings!=="object") settings = {name:"", kho:(CFG.KHO||
 if (!settings.kho) settings.kho = (CFG.KHO||[])[0]||"";
 const saveRecords = () => {
   const ok = store.set(K_REC, records);
-  if (!ok){ toast("⛔ Bộ nhớ máy đầy — chưa lưu được. Hãy Gửi ngay rồi xoá bớt danh sách.", 5000); }
+  if (!ok){ toast("⛔ Bộ nhớ máy đầy — chưa lưu được. Hãy bấm nút chia sẻ (góc trên màn Danh sách) rồi xoá bớt danh sách.", 5000); }
   return ok;
 };
 // ---------- Lịch sử khoá trên máy (vẫn giữ sau khi xoá danh sách) ----------
@@ -183,7 +183,7 @@ $("btnList").onclick = () => show("list");
 function renderSettings(){
   $("setName").value = settings.name;
   $("dotCard").hidden = !API_URL; $("dotNow").textContent = settings.dot || "(chưa nhận từ máy chủ)";
-  $("setApi").textContent = API_URL ? "Đã cấu hình máy chủ Google Sheets." : "Gửi dữ liệu bằng file Excel qua nút Gửi ngay (chưa nối Google Sheets).";
+  $("setApi").textContent = API_URL ? "Đã cấu hình máy chủ Google Sheets." : "Gửi dữ liệu bằng file Excel qua nút chia sẻ ở màn Danh sách (chưa nối Google Sheets).";
 }
 $("btnSave").onclick = () => {
   const n=clean($("setName").value, LIM.name);
@@ -417,18 +417,21 @@ const outRows = rows => rows.map((r,i)=>[i+1, r.ma, Number(r.sl), recTime(r.tg),
 function buildXlsx(rows){
   return PFGXlsx.build({ sheetName: LOAI[loai], columns: outCols(), rows: outRows(rows) });
 }
+const noAccent = v => v.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d").replace(/Đ/g,"D");
 // File .csv cho Android (Chrome chỉ cho chia sẻ .csv, không cho .xlsx).
-// UTF-8 có BOM + dấu chấm phẩy ";": Excel máy tính cài vùng Việt Nam tách cột theo ";" (dấu phẩy bị dồn 1 cột — Cụ thử thật 08/12),
+// Dấu chấm phẩy ";": Excel máy tính cài vùng Việt Nam tách cột theo ";" (dấu phẩy bị dồn 1 cột — Cụ thử thật 08/12),
 // Google Sheets trên điện thoại tự nhận dấu phân cách.
+// File chỉ gồm chữ không dấu (ASCII), KHÔNG có BOM: Google Sheets Android đọc UTF-8 thành mã Tây Âu -> "ï»¿STT", "HoÃ ng Cáº©m"
+// (Cụ thử thật 08/12 20:29). Cụ chốt: được bỏ dấu tiếng Việt trong file .csv. File .xlsx (iPhone) vẫn giữ dấu.
 // Mã vạch ghi dạng ="..." để Excel/Google Sheets giữ nguyên 16–19 số (không thành E+15). Ô chữ bắt đầu bằng = + - @ được thêm ' để chống chèn công thức.
 function buildCsv(rows){
-  const txt=v=>{ v=String(v??"").replace(/[\t\r\n]/g," "); if (/^[=+\-@]/.test(v)) v="'"+v; return /[",;]/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v; };
-  const asText=v=>'"=""'+String(v??"").replace(/"/g,'""""')+'"""';   // giữ nguyên chữ, Excel/Sheets không tự đổi
+  const txt=v=>{ v=noAccent(String(v??"")).replace(/[\t\r\n]/g," ").replace(/[^\x20-\x7e]/g,"?"); if (/^[=+\-@]/.test(v)) v="'"+v; return /[",;]/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v; };
+  const asText=v=>'"=""'+noAccent(String(v??"")).replace(/[^\x20-\x7e]/g,"?").replace(/"/g,'""""')+'"""';   // giữ nguyên chữ, Excel/Sheets không tự đổi
   const num=n=>Number.isInteger(n) ? String(n) : txt(String(n));
   const cols=outCols();
   const cell=(v,c)=> c.title==="Barcode"||c.title==="RecordTime" ? asText(v) : c.type==="number" ? num(v) : txt(v);
   const lines=[cols.map(c=>txt(c.title)).join(";")].concat(outRows(rows).map(r=>r.map((v,k)=>cell(v,cols[k])).join(";")));
-  return new TextEncoder().encode("\uFEFF"+lines.join("\r\n")+"\r\n");
+  return new TextEncoder().encode(lines.join("\r\n")+"\r\n");
 }
 if (IS_DEV){ window.__pfgBuildXlsx = buildXlsx; window.__pfgBuildCsv = buildCsv; } // chỉ dùng khi kiểm thử
 // Gửi file qua bảng chia sẻ của điện thoại (Zalo, Mail…). Trả về true nếu đã gửi/lưu, false nếu người dùng huỷ.
@@ -437,7 +440,7 @@ if (IS_DEV){ window.__pfgBuildXlsx = buildXlsx; window.__pfgBuildCsv = buildCsv;
 const K_FSTT = "pfg_filestt_v1";
 async function shareRows(rows){
   const d=new Date(), p2=n=>String(n).padStart(2,"0");
-  const ten=settings.name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d").replace(/Đ/g,"D").replace(/[^A-Za-z0-9]/g,"");
+  const ten=noAccent(settings.name).replace(/[^A-Za-z0-9]/g,"");
   const ngay=`${p2(d.getDate())}${p2(d.getMonth()+1)}${d.getFullYear()}`, key=`${loai}_${ten}_${ngay}`;
   const cnt=store.get(K_FSTT, {}), stt=(cnt.d===ngay && cnt[key]||0)+1;
   const base=`${key}_${stt}`, name=base+".xlsx";
@@ -470,30 +473,22 @@ function markSent(rows){
   records.forEach(r=>{ if(ids.has(r.id)) r.sent=true; });
   saveRecords(); renderList(); refreshSync();
 }
-// Gửi ngay: file Excel gồm các dòng CHƯA gửi
+// Nút "Gửi ngay" đã bỏ (Cụ chốt 08/12 20:33): gửi file bằng nút chia sẻ ở góc trên màn Danh sách.
 // Có máy chủ: chỉ đưa vào file những dòng máy chủ đã xác nhận KHÔNG TRÙNG
 const confirmed = r => !API_URL || r.srv==="ok";
-$("btnSync").onclick=async()=>{
-  const all=records.filter(x=>x.loai===loai && !x.sent), rows=all.filter(confirmed), wait=all.length-rows.length;
-  if (!rows.length){
-    toast(wait ? `${wait} dòng đang chờ máy chủ kiểm tra trùng (cần mạng) — chưa gửi được.` : "Không còn dòng nào chưa gửi. Muốn gửi lại cả danh sách: bấm biểu tượng chia sẻ ở trên.", 3500);
-    if (API_URL) syncNow(); return;
-  }
-  if (await shareRows(rows)){ markSent(rows); toast(`Đã gửi ${rows.length} dòng`+(wait?` · còn ${wait} dòng chờ máy chủ`:"")); }
-  if (API_URL) syncNow();
-};
 // Chia sẻ toàn bộ danh sách của nghiệp vụ
 $("btnShareAll").onclick=async()=>{
   const all=records.filter(x=>x.loai===loai), rows=all.filter(confirmed), wait=all.length-rows.length;
   if (!rows.length){ toast(wait ? `${wait} dòng đang chờ máy chủ kiểm tra trùng (cần mạng).` : "Chưa có dữ liệu"); return; }
   if (await shareRows(rows)){ markSent(rows); toast(`Đã gửi toàn bộ ${rows.length} dòng`+(wait?` · còn ${wait} dòng chờ máy chủ`:"")); }
+  if (API_URL) syncNow();
 };
 // Xoá toàn bộ: chỉ cho xoá khi TẤT CẢ đã gửi
 $("btnTrash").onclick=async()=>{
   const rows=records.filter(x=>x.loai===loai);
   if (!rows.length){ toast("Danh sách đang trống"); return; }
   const unsent=rows.filter(r=>!r.sent).length;
-  if (unsent){ await ask("Bạn không xoá được.", `Còn ${unsent} dòng chưa gửi. Hãy bấm "Gửi ngay" trước.`, {yes:null}); return; }
+  if (unsent){ await ask("Bạn không xoá được.", `Còn ${unsent} dòng chưa gửi. Hãy bấm nút chia sẻ (góc trên) để gửi trước.`, {yes:null}); return; }
   if (await ask("Bạn có đồng ý xoá file không?", `Xoá ${rows.length} dòng ${LOAI[loai]} khỏi máy.`, {yes:"Xác nhận", no:"Huỷ"})){
     // Nhập/Xuất: khoá vĩnh viễn. Kiểm kê: có máy chủ thì khoá hết đợt; chưa nối máy chủ thì xoá = kết thúc đợt
     // Dời kính: không khoá vĩnh viễn — xoá danh sách thì lần dời sau quét lại được
@@ -508,13 +503,13 @@ function refreshSync(){
   const inLoai = (cur==="scan"||cur==="list") && loai;
   const pend=records.filter(r=>!r.sent && (!inLoai || r.loai===loai)).length;
   const bar=$("syncBar");
-  if (API_PROBLEM) bar.textContent = `⚠︎ Không gửi Google Sheets: ${API_PROBLEM}. Dữ liệu vẫn gửi bằng Excel qua nút Gửi ngay.`;
-  else if (!API_URL) bar.textContent = pend ? `⏳ ${pend} dòng ${inLoai?LOAI[loai]+" ":""}chưa gửi — vào Danh sách, bấm Gửi ngay` : `✅ ${inLoai?LOAI[loai]+": ":""}không có dòng nào chưa gửi`;
+  if (API_PROBLEM) bar.textContent = `⚠︎ Không gửi Google Sheets: ${API_PROBLEM}. Dữ liệu vẫn gửi bằng file qua nút chia sẻ.`;
+  else if (!API_URL) bar.textContent = pend ? `⏳ ${pend} dòng ${inLoai?LOAI[loai]+" ":""}chưa gửi — vào Danh sách, bấm nút chia sẻ` : `✅ ${inLoai?LOAI[loai]+": ":""}không có dòng nào chưa gửi`;
   else if (syncing) bar.textContent="🔄 Đang kiểm tra trùng với máy chủ…";
   else {
     const wait=records.filter(r=>r.srv!=="ok" && (!inLoai || r.loai===loai)).length;
     if (wait) bar.textContent=`🔄 ${wait} dòng chờ máy chủ kiểm tra trùng${lastErr?" · lỗi: "+lastErr:""}${navigator.onLine?"":" · mất mạng"}`;
-    else bar.textContent = pend ? `✅ Máy chủ đã xác nhận · ${pend} dòng chưa gửi Excel — bấm Gửi ngay` : "✅ Máy chủ đã xác nhận hết, không còn dòng chưa gửi";
+    else bar.textContent = pend ? `✅ Máy chủ đã xác nhận · ${pend} dòng chưa gửi file — bấm nút chia sẻ` : "✅ Máy chủ đã xác nhận hết, không còn dòng chưa gửi";
   }
   renderBadges();
 }
