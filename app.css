@@ -64,3 +64,4 @@
   #okFlash{position:fixed;inset:0;background:#00e676;opacity:0;pointer-events:none;z-index:50}
   #okFlash.on{animation:okf .45s ease-out}@keyframes okf{0%{opacity:.55}100%{opacity:0}}
   .s-haptic{position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
+  .s-pl.dup{animation:dup .5s}

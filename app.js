@@ -146,6 +146,9 @@ function warnDup(code){
 const PL_LOAI = ["NHAP","KIEMKE","DOIKINH"];   // Xuất kho không nhập phân loại (Cụ chốt 07/12/2026)
 const hasPL = () => PL_LOAI.includes(loai);
 const curPL = () => hasPL() ? clean($("phanLoai").value, LIM.pl) : "";
+// Nhập kho, Kiểm kê, Dời kính: phải điền "Nhập phân loại" mới được quét (Cụ chốt 08/12/2026)
+const missingPL = () => hasPL() && !curPL();
+function warnPL(){ errBeep(); toast("Nhập phân loại trước khi quét", 2500); $("plCard").classList.remove("dup"); void $("plCard").offsetWidth; $("plCard").classList.add("dup"); $("phanLoai").focus(); }
 
 // ---------- Điều hướng ----------
 let cur = "home", loai = null, listMode = "all";
@@ -171,7 +174,8 @@ $("btnBack").onclick = () => { if (cur==="list") show("scan"); else show("home")
 $("btnRight").onclick = () => show("set");
 document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => {
   if (!settings.name){ toast("Nhập họ tên người quét trước"); show("set"); return; }
-  loai = b.dataset.go; show("scan"); updateLast(); startScan();
+  loai = b.dataset.go; show("scan"); updateLast();
+  if (missingPL()){ toast("Nhập phân loại rồi bấm Quét", 2500); $("phanLoai").focus(); } else startScan();
 });
 $("btnList").onclick = () => show("list");
 
@@ -259,6 +263,7 @@ function grab(){
 let startToken=0;   // mỗi lần bấm Quét/Dừng tăng 1 -> lần mở camera cũ tự huỷ, không báo lỗi nhầm
 async function startScan(){
   if (scanning) return;
+  if (missingPL()){ warnPL(); return; }
   const my=++startToken;
   unlockAudio();
   $("btnScan").textContent="… Đang mở";
@@ -306,6 +311,7 @@ function onDecoded(text, format){
   // Phải đưa mã ra khỏi khung ≥ 1 giây (hoặc quét mã khác) mới tính lần mới.
   if (code===lastHit.code && now-lastHit.seen<DUP_MS){ lastHit.seen=now; return; }
   lastHit={code,seen:now};
+  if (missingPL()){ stopScan(); warnPL(); return; }   // xoá ô phân loại khi đang quét
   if (hasCode(loai, code)){ warnDup(code); return; }   // đã có trong nghiệp vụ này
   beep();
   guide.classList.remove("hit"); void guide.offsetWidth; guide.classList.add("hit");
@@ -398,29 +404,30 @@ function renderList(){
   });
 }
 // ---------- File Excel .xlsx ----------
-const XLSX_COLS = [
-  {title:"Loại", type:"text", width:11}, {title:"Mã vạch", type:"text", width:24}, {title:"SL", type:"number", width:7},
-  {title:"Ghi chú", type:"text", width:20}, {title:"Người quét", type:"text", width:18}, {title:"Kho", type:"text", width:14},
-  {title:"Thời gian quét", type:"date", width:20}, {title:"Loại mã", type:"text", width:11},
-];
+// Cột file đầu ra theo mẫu Cụ chốt 08/12/2026:
+// Xuất kho: STT | Barcode | Quantity | RecordTime | Name
+// Nhập kho, Kiểm kê, Dời kính: STT | Barcode | Quantity | RecordTime | Type | Name   (Type = ô "Nhập phân loại")
+// RecordTime ghi dạng chữ d/m/yyyy H:m:s như mẫu (vd. 8/12/2026 0:25:4).
+const recTime = iso => { const d=new Date(iso); return `${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()} ${d.getHours()}:${d.getMinutes()}:${d.getSeconds()}`; };
+function outCols(){
+  return [{title:"STT", type:"number", width:6}, {title:"Barcode", type:"text", width:24}, {title:"Quantity", type:"number", width:10},
+    {title:"RecordTime", type:"text", width:20}, ...(hasPL()?[{title:"Type", type:"text", width:12}]:[]), {title:"Name", type:"text", width:16}];
+}
+const outRows = rows => rows.map((r,i)=>[i+1, r.ma, Number(r.sl), recTime(r.tg), ...(hasPL()?[r.phanloai||""]:[]), r.nguoi]);
 function buildXlsx(rows){
-  const base = rows.map(r=>[LOAI[r.loai], r.ma, Number(r.sl), r.ghichu, r.nguoi, r.kho, new Date(r.tg), r.fmt||""]);
-  if (!hasPL()) return PFGXlsx.build({ sheetName: LOAI[loai], columns: XLSX_COLS, rows: base });
-  const cols=[...XLSX_COLS]; cols.splice(2,0,{title:"Phân loại", type:"text", width:18});
-  return PFGXlsx.build({ sheetName: LOAI[loai], columns: cols, rows: base.map((b,i)=>{ const x=[...b]; x.splice(2,0,rows[i].phanloai||""); return x; }) });
+  return PFGXlsx.build({ sheetName: LOAI[loai], columns: outCols(), rows: outRows(rows) });
 }
 // File .csv cho Android (Chrome chỉ cho chia sẻ .csv, không cho .xlsx).
 // UTF-8 có BOM + dấu chấm phẩy ";": Excel máy tính cài vùng Việt Nam tách cột theo ";" (dấu phẩy bị dồn 1 cột — Cụ thử thật 08/12),
 // Google Sheets trên điện thoại tự nhận dấu phân cách.
 // Mã vạch ghi dạng ="..." để Excel/Google Sheets giữ nguyên 16–19 số (không thành E+15). Ô chữ bắt đầu bằng = + - @ được thêm ' để chống chèn công thức.
 function buildCsv(rows){
-  const pl=hasPL(), p2=n=>String(n).padStart(2,"0");
   const txt=v=>{ v=String(v??"").replace(/[\t\r\n]/g," "); if (/^[=+\-@]/.test(v)) v="'"+v; return /[",;]/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v; };
-  const code=v=>'"=""'+String(v??"").replace(/"/g,'""""')+'"""';
+  const asText=v=>'"=""'+String(v??"").replace(/"/g,'""""')+'"""';   // giữ nguyên chữ, Excel/Sheets không tự đổi
   const num=n=>Number.isInteger(n) ? String(n) : txt(String(n));
-  const dt=iso=>{ const x=new Date(iso); return `${x.getFullYear()}-${p2(x.getMonth()+1)}-${p2(x.getDate())} ${p2(x.getHours())}:${p2(x.getMinutes())}:${p2(x.getSeconds())}`; };
-  const head=["Loại","Mã vạch",...(pl?["Phân loại"]:[]),"SL","Ghi chú","Người quét","Kho","Thời gian quét","Loại mã"];
-  const lines=[head.map(txt).join(";")].concat(rows.map(r=>[txt(LOAI[r.loai]), code(r.ma), ...(pl?[txt(r.phanloai||"")]:[]), num(Number(r.sl)), txt(r.ghichu), txt(r.nguoi), txt(r.kho), dt(r.tg), txt(r.fmt||"")].join(";")));
+  const cols=outCols();
+  const cell=(v,c)=> c.title==="Barcode"||c.title==="RecordTime" ? asText(v) : c.type==="number" ? num(v) : txt(v);
+  const lines=[cols.map(c=>txt(c.title)).join(";")].concat(outRows(rows).map(r=>r.map((v,k)=>cell(v,cols[k])).join(";")));
   return new TextEncoder().encode("\uFEFF"+lines.join("\r\n")+"\r\n");
 }
 if (IS_DEV){ window.__pfgBuildXlsx = buildXlsx; window.__pfgBuildCsv = buildCsv; } // chỉ dùng khi kiểm thử
