@@ -431,20 +431,22 @@ async function shareRows(rows, tag){
   const ten=settings.name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d").replace(/Đ/g,"D").replace(/[^A-Za-z0-9]/g,"");
   const base=`${loai}_${tag}_${ten}_${d.getFullYear()}${p2(d.getMonth()+1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}`, name=base+".xlsx";
   const file=new File([buildXlsx(rows)], name, {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
-  // iPhone: chia sẻ được .xlsx. Android (Chrome) chặn chia sẻ .xlsx -> gửi .csv để vẫn hiện Zalo, Tin nhắn…
-  let share=null;
+  // iPhone/iPad (Safari): chia sẻ được .xlsx.
+  // Chrome (Android…): canShare() báo được nhưng share() TỪ CHỐI .xlsx (NotAllowedError) -> gửi thẳng .csv (nằm trong danh sách Chrome cho phép).
+  const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints>1);
+  let share=null, err="";
   if (navigator.canShare){
-    if (navigator.canShare({files:[file]})) share=file;
+    if (isApple && navigator.canShare({files:[file]})) share=file;
     else { const csv=new File([buildCsv(rows)], base+".csv", {type:"text/csv"}); if (navigator.canShare({files:[csv]})) share=csv; }
   }
   if (share){
     try{ await navigator.share({files:[share], title:share.name}); return true; }
-    catch(e){ if (e.name==="AbortError") return false; }
+    catch(e){ if (e.name==="AbortError") return false; err=" ("+clean(e.name,40)+")"; }
   }
   const a=document.createElement("a"); a.href=URL.createObjectURL(file); a.download=name; a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
   // Không mở được bảng chia sẻ (vd. mở link trong Zalo/Facebook) -> chỉ đánh dấu đã gửi khi người dùng xác nhận
-  const why = navigator.share ? "Trình duyệt này không cho chia sẻ loại file này." : "Trình duyệt này không mở được bảng chia sẻ (thường do mở link bên trong Zalo/Facebook — hãy mở bằng Chrome hoặc Safari).";
+  const why = navigator.share ? "Trình duyệt này không cho chia sẻ loại file này"+err+"." : "Trình duyệt này không mở được bảng chia sẻ (thường do mở link bên trong Zalo/Facebook — hãy mở bằng Chrome hoặc Safari).";
   return await ask("Không mở được bảng chia sẻ", `${why} File ${name} đã được tải về máy (mục Tải xuống). Bạn đã gửi file này đi chưa?`, {yes:"Đã gửi", no:"Chưa"});
 }
 function markSent(rows){
