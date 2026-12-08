@@ -443,7 +443,9 @@ async function shareRows(rows, tag){
   }
   const a=document.createElement("a"); a.href=URL.createObjectURL(file); a.download=name; a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
-  return true;
+  // Không mở được bảng chia sẻ (vd. mở link trong Zalo/Facebook) -> chỉ đánh dấu đã gửi khi người dùng xác nhận
+  const why = navigator.share ? "Trình duyệt này không cho chia sẻ loại file này." : "Trình duyệt này không mở được bảng chia sẻ (thường do mở link bên trong Zalo/Facebook — hãy mở bằng Chrome hoặc Safari).";
+  return await ask("Không mở được bảng chia sẻ", `${why} File ${name} đã được tải về máy (mục Tải xuống). Bạn đã gửi file này đi chưa?`, {yes:"Đã gửi", no:"Chưa"});
 }
 function markSent(rows){
   const ids=new Set(rows.map(r=>r.id));
@@ -615,8 +617,10 @@ let missingFiles = [];
 async function checkFiles(){
   if (!navigator.onLine) return;
   const miss = [];
-  await Promise.all(REQUIRED_FILES.map(f => fetch(f+"?check="+Date.now(), {method:"HEAD", cache:"no-store"})
-    .then(r => { if (!r.ok) miss.push(f); }).catch(()=>{})));
+  // Một số máy chủ không trả lời HEAD -> thử lại bằng GET trước khi báo thiếu file
+  const exists = f => fetch(f+"?check="+Date.now(), {method:"HEAD", cache:"no-store"})
+    .then(r => r.ok || fetch(f+"?check="+Date.now(), {cache:"no-store"}).then(g => g.ok, () => true), () => true);
+  await Promise.all(REQUIRED_FILES.map(f => exists(f).then(ok => { if (!ok) miss.push(f); })));
   missingFiles = miss.sort();
   if (miss.length){
     const bar=$("fileWarn"); bar.hidden=false;
