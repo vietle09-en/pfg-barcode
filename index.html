@@ -59,6 +59,21 @@
   <div class="card"><ul class="list" id="list"></ul><div class="muted" id="listEmpty">Chưa có dữ liệu.</div></div>
 </section>
 
+<!-- ĐĂNG NHẬP (khi có SHEETS_URL) -->
+<section class="screen" id="scr-login">
+  <div class="card">
+    <label>Email đã được cấp quyền</label>
+    <input id="lgEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="100">
+    <button class="btn pri s-mt14" id="lgSend">Gửi mã đăng nhập</button>
+    <div id="lgStep2" hidden>
+      <label class="s-mt14">Mã 6 số trong email</label>
+      <input id="lgCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+      <button class="btn pri s-mt14" id="lgOk">Đăng nhập</button>
+    </div>
+    <p class="muted" id="lgMsg"></p>
+  </div>
+</section>
+
 <!-- CÀI ĐẶT -->
 <section class="screen" id="scr-set">
   <div class="card">
@@ -66,12 +81,17 @@
     <p class="muted" id="setApi"></p>
     <button class="btn pri s-mt14" id="btnSave">Lưu</button>
   </div>
+  <div class="card" id="userCard" hidden>
+    <div class="muted">Đang đăng nhập</div>
+    <b id="setUser">—</b>
+    <button class="btn s-mt14" id="btnLogout">Đăng xuất</button>
+  </div>
   <div class="card" id="dotCard" hidden>
     <div class="muted">Đợt kiểm kê hiện tại</div>
     <b id="dotNow">—</b>
     <button class="btn s-mt14" id="btnNewDot">Mở đợt kiểm kê mới (quản lý)</button>
   </div>
-  <p class="muted s-center">PFG Barcode PWA v1.4</p>
+  <p class="muted s-center">PFG Barcode PWA v1.5</p>
 </section>
 
 <!-- BẢNG NHẬP SỐ LƯỢNG -->

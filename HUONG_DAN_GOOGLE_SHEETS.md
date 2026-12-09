@@ -1,30 +1,50 @@
-# Nối PFG Barcode với Google Sheets "PFG barcode_output" (v1.4)
+# Nối PFG Barcode với Google Sheets "PFG barcode_output" + quản lý tài khoản (v1.5)
 
-Làm **một lần** bằng tài khoản Google đang sở hữu file Sheet. Mất khoảng 10 phút.
+Làm **một lần** bằng tài khoản Google đang sở hữu file Sheet (tài khoản admin). Mất khoảng 15 phút.
 
-## Bước 1: Dán mã Apps Script
+## Bước 1: Dán mã Apps Script và cài đặt
 1. Mở Sheet **PFG barcode_output**, chọn **Tiện ích mở rộng → Apps Script**.
-2. Xoá hết nội dung trong `Code.gs`, rồi dán toàn bộ file `apps-script/Code.gs` của repo vào.
-3. Ở dòng `const TOKEN = "doi-mat-khau-nay";`, đổi thành mật khẩu riêng (ít nhất 12 ký tự, chỉ dùng chữ không dấu và số).
-4. Bấm 💾 **Lưu**.
-5. (Nên làm) Vào ⚙︎ **Cài đặt dự án**, đặt Múi giờ = `(GMT+07:00) Bangkok/Hà Nội`. Trong Sheet, vào **Tệp → Cài đặt** và đặt múi giờ GMT+7.
+2. Xoá hết nội dung trong `Code.gs`, rồi dán toàn bộ file `apps-script/Code.gs` của repo vào. Bấm 💾 **Lưu**.
+3. Trên thanh công cụ, chọn hàm **caiDat** rồi bấm ▶ **Chạy**, và cấp quyền khi Google hỏi (quyền sửa Sheet và quyền gửi email). Hàm này sẽ:
+   - tạo tab **Người dùng** gồm các cột Email | Họ tên | Trạng thái | Ghi chú | Lần đăng nhập cuối;
+   - tạo khoá bí mật để ký phiên đăng nhập (khoá được cất trong Apps Script, không nằm trong app).
+4. (Nên làm) Vào ⚙︎ **Cài đặt dự án**, đặt Múi giờ = `(GMT+07:00) Bangkok/Hà Nội`. Trong Sheet, vào **Tệp → Cài đặt** và đặt múi giờ GMT+7.
 
 ## Bước 2: Triển khai Web App
 1. Bấm **Triển khai → Tùy chọn triển khai mới**, chọn loại **Ứng dụng web**.
-2. **Thực thi dưới dạng:** Tôi (tài khoản của Cụ). **Người có quyền truy cập:** Bất kỳ ai.
-3. Bấm **Triển khai** rồi cấp quyền (Google sẽ cảnh báo "ứng dụng chưa xác minh": chọn Nâng cao → Đi tới… → Cho phép).
-4. Copy **URL ứng dụng web**, dạng `https://script.google.com/macros/s/XXXX/exec`.
-5. Để kiểm tra, mở URL đó bằng trình duyệt. Nếu thấy `{"ok":true,...}` là máy chủ đã chạy.
+2. **Thực thi dưới dạng:** Tôi (tài khoản admin). **Người có quyền truy cập:** Bất kỳ ai.
+   (Mục này phải để "Bất kỳ ai" thì điện thoại mới gọi tới được. Việc chặn người lạ đã do bước đăng nhập bằng email lo.)
+3. Bấm **Triển khai** rồi copy **URL ứng dụng web**, dạng `https://script.google.com/macros/s/XXXX/exec`.
 
 ## Bước 3: Sửa `config.js` trong repo
 ```js
 SHEETS_URL: "https://script.google.com/macros/s/XXXX/exec",
-SHEETS_TOKEN: "<đúng mật khẩu TOKEN ở bước 1>",
 ```
 Commit lên nhánh `main`. Sau 1–2 phút GitHub Pages cập nhật, đóng hẳn app rồi mở lại.
-Nếu cấu hình sai, mục **Cài đặt** trong app sẽ báo ⚠︎ và nút chia sẻ vẫn gửi file như cũ.
+**Từ lúc này mọi người phải đăng nhập mới dùng được app.** Để trống `SHEETS_URL` thì app quay về như v1.3 (không đăng nhập, chỉ gửi file).
 
-## Cách dùng
+## Quản lý tài khoản (admin làm trên tab "Người dùng")
+| Việc cần làm | Cách làm |
+|---|---|
+| Thêm người | Thêm 1 dòng: Email, Họ tên, Trạng thái = **Hoạt động** |
+| Tạm khoá | Đổi Trạng thái thành **Khoá** |
+| Xoá hẳn | Xoá dòng đó |
+| Đổi tên hiện trên Sheet | Sửa cột Họ tên (máy người đó nhận tên mới ở lần mở app có mạng kế tiếp) |
+
+- Khi một tài khoản bị khoá hoặc xoá, mọi lần **gửi Google Sheets** của người đó bị chặn ngay. Máy của họ bị **đăng xuất** ở lần mở app có mạng kế tiếp.
+- **Người quét** ghi trên Sheet lấy theo Họ tên của tài khoản. Người dùng không tự gõ tên trên máy được nữa.
+- Cột **Lần đăng nhập cuối** do máy chủ tự ghi.
+- Chỉ ai có quyền **sửa** file Sheet mới thêm hoặc khoá được tài khoản. Hãy giới hạn quyền sửa Sheet cho admin.
+
+## Người dùng đăng nhập thế nào
+1. Mở app, nhập email rồi bấm **Gửi mã đăng nhập**.
+2. Mở hộp thư, lấy **mã 6 số** (mã có hiệu lực 10 phút, nhớ xem cả mục Thư rác), nhập vào app.
+3. Một lần đăng nhập dùng được **7 ngày**, kể cả khi mất mạng. Mỗi lần mở app có mạng, hạn được gia hạn thêm 7 ngày.
+4. Muốn đăng xuất: vào **Cài đặt → Đăng xuất**. App chỉ cho đăng xuất khi đã gửi hết dữ liệu.
+
+Các mức chặn có sẵn: sai mã 5 lần thì mã bị huỷ; mỗi email chỉ nhận 1 mã/phút và tối đa 5 mã/giờ.
+
+## Gửi dữ liệu
 Ở màn **Danh sách**, bấm nút chia sẻ (góc trên) và chọn:
 - **📊 Gửi lên Google Sheets:** chỉ gửi những dòng chưa có trên Sheet. Bấm lại nhiều lần cũng không bị ghi trùng.
 - **📄 Gửi file (Zalo…):** gửi file như v1.3.
@@ -40,8 +60,11 @@ Nếu cấu hình sai, mục **Cài đặt** trong app sẽ báo ⚠︎ và nút
 - Dữ liệu được ghi nối tiếp sau **dòng cuối có mã** ở cột Code (Xuất kho: cột Barcode). Các cột công thức kéo sẵn không ảnh hưởng.
 - Cột Code/Barcode có định dạng chữ nên giữ đủ 16 số, không bị đổi thành dạng E+15.
 - RecordTime được ghi là ngày giờ thật, nên công thức Năm/Tháng nhập có thể dùng `YEAR(G4)`, `MONTH(G4)`.
-- Dòng ví dụ có sẵn trong mẫu (dòng 3 của Nhập kho, Kiểm kê, Dời kính; dòng 2–4 của Xuất kho) vẫn còn nguyên. Cụ tự xoá nếu không cần.
+- Dòng ví dụ có sẵn trong mẫu vẫn còn nguyên. Cụ tự xoá nếu không cần.
 
-## Lưu ý bảo mật
-`SHEETS_TOKEN` nằm trong `config.js`, là file công khai trên GitHub Pages. Mật khẩu này chặn được gửi nhầm, nhưng không chặn được người cố ý đọc mã nguồn để gửi dữ liệu rác. Nếu thấy dữ liệu lạ trên Sheet, hãy đổi TOKEN ở cả hai nơi rồi **Triển khai → Quản lý → Chỉnh sửa → Phiên bản mới**.
-Mỗi lần sửa `Code.gs` cũng phải triển khai **phiên bản mới** như vậy thì máy chủ mới chạy bản sửa.
+## Giới hạn cần biết
+- App là trang web tĩnh, nên màn đăng nhập trên máy chỉ là lớp ngoài. **Lớp chặn thật nằm ở máy chủ:** không có phiên đăng nhập hợp lệ của một email đang Hoạt động thì không ghi được vào Sheet.
+- Nút **Gửi file (Zalo…)** chỉ bị chặn ở lớp ngoài, trên máy. Người nhận file trong Zalo vẫn là người kiểm soát cuối cùng.
+- Google giới hạn số email Apps Script được gửi mỗi ngày. Theo tài liệu Google, Gmail thường được khoảng 100 người nhận/ngày, Google Workspace được nhiều hơn (con chưa kiểm tra lại con số này). Với khoảng 20 người, đăng nhập 7 ngày/lần thì dư sức.
+- Mỗi lần sửa `Code.gs` phải vào **Triển khai → Quản lý → Chỉnh sửa → Phiên bản mới** thì máy chủ mới chạy bản sửa.
+- Nếu nghi lộ khoá bí mật: vào **Cài đặt dự án → Thuộc tính tập lệnh**, xoá `SECRET`, rồi chạy lại `caiDat`. Mọi máy sẽ phải đăng nhập lại.

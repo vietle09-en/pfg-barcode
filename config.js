@@ -9,11 +9,10 @@ window.PFG_CONFIG = {
   // Mật khẩu chung, phải GIỐNG HỆT biến TOKEN trong Code.gs
   TOKEN: "doi-mat-khau-nay",
 
-  // Gửi dữ liệu lên Google Sheets "PFG barcode_output" bằng nút chia sẻ (xem HUONG_DAN_GOOGLE_SHEETS.md).
-  // Để trống SHEETS_URL thì nút chia sẻ chỉ gửi file như v1.3.
+  // Link Web App của apps-script/Code.gs (xem HUONG_DAN_GOOGLE_SHEETS.md).
+  // Có link: BẮT BUỘC đăng nhập bằng email (quản lý ở tab "Người dùng") + nút chia sẻ có thêm Gửi Google Sheets.
+  // Để trống: app chạy như v1.3 (không đăng nhập, chỉ gửi file).
   SHEETS_URL: "",
-  // Phải GIỐNG HỆT biến TOKEN trong apps-script/Code.gs (≥ 12 ký tự, không dùng mật khẩu mặc định)
-  SHEETS_TOKEN: "doi-mat-khau-nay",
 
   // Danh sách kho cho người quét chọn (để trống [] nếu không cần)
   KHO: ["Kho chính"],
