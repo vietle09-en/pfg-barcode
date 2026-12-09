@@ -60,3 +60,8 @@
   .s-chk{display:flex;align-items:center;gap:10px;margin:0;font-size:16px;color:var(--ink)}
   .s-chk input{width:24px;height:24px}
   html.framed{display:none}
+  .s-block{display:block;text-align:center;text-decoration:none}
+  #okFlash{position:fixed;inset:0;background:#00e676;opacity:0;pointer-events:none;z-index:50}
+  #okFlash.on{animation:okf .45s ease-out}@keyframes okf{0%{opacity:.55}100%{opacity:0}}
+  .s-haptic{position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
+  .s-pl.dup{animation:dup .5s}

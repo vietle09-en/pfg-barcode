@@ -26,6 +26,7 @@
 </header>
 
 <div class="sync s-warn" id="fileWarn" hidden></div>
+<div class="sync s-warn" id="inAppWarn" hidden>⚠︎ Đang mở bên trong Zalo/Facebook: trình duyệt này KHÔNG gửi file qua Zalo được. Hãy mở bằng Chrome (rồi bấm ⋮ → Thêm vào màn hình chính để lần sau mở thẳng).<a class="btn pri s-mt14 s-block" id="openChrome">Mở bằng Chrome</a></div>
 <div class="sync" id="syncBar">…</div>
 
 <!-- MÀN HÌNH CHÍNH -->
@@ -33,6 +34,7 @@
   <button class="card" data-go="NHAP">Nhập Kho <span class="badge" id="b-NHAP" hidden></span></button>
   <button class="card" data-go="XUAT">Xuất Kho <span class="badge" id="b-XUAT" hidden></span></button>
   <button class="card" data-go="KIEMKE">Kiểm Kê <span class="badge" id="b-KIEMKE" hidden></span></button>
+  <button class="card" data-go="DOIKINH">Dời Kính <span class="badge" id="b-DOIKINH" hidden></span></button>
 </section>
 
 <!-- MÀN HÌNH QUÉT -->
@@ -47,12 +49,6 @@
   </div>
   <div class="row s-mb12">
     <button class="btn pri" id="btnScan">⛶ Quét</button>
-    <button class="btn" id="btnManual">⌨︎ Nhập tay</button>
-  </div>
-  <div class="card">
-    <label class="s-chk">
-      <input type="checkbox" id="fastMode"> Quét nhanh (SL = 1, tự lưu, không hỏi)
-    </label>
   </div>
   <button class="btn" id="btnList">☰ Danh sách đã quét</button>
 </section>
@@ -61,16 +57,12 @@
 <section class="screen" id="scr-list">
   <div class="tabs"><button id="tabAll" class="on">Từng lần quét</button><button id="tabSum">Gộp theo mã</button></div>
   <div class="card"><ul class="list" id="list"></ul><div class="muted" id="listEmpty">Chưa có dữ liệu.</div></div>
-  <button class="btn pri" id="btnSync">⇪ Gửi ngay</button>
 </section>
 
 <!-- CÀI ĐẶT -->
 <section class="screen" id="scr-set">
   <div class="card">
     <label>Họ tên người quét *</label><input id="setName" autocomplete="name" maxlength="50">
-    <label>Kho</label><select id="setKho"></select>
-    <label>Loại mã cần quét (chọn đúng loại thì quét nhanh hơn)</label>
-    <select id="setFmt"><option value="auto">Tự nhận: mã vạch thẳng + QR</option><option value="linear">Chỉ mã vạch thẳng (Code128, EAN…)</option><option value="qr">Chỉ QR / DataMatrix</option></select>
     <p class="muted" id="setApi"></p>
     <button class="btn pri s-mt14" id="btnSave">Lưu</button>
   </div>
@@ -79,7 +71,7 @@
     <b id="dotNow">—</b>
     <button class="btn s-mt14" id="btnNewDot">Mở đợt kiểm kê mới (quản lý)</button>
   </div>
-  <p class="muted s-center">PFG Barcode PWA v1.2</p>
+  <p class="muted s-center">PFG Barcode PWA v1.3</p>
 </section>
 
 <!-- BẢNG NHẬP SỐ LƯỢNG -->
@@ -107,6 +99,7 @@
   <div class="row"><button class="btn" id="dlgNo">Huỷ</button><button class="btn red" id="dlgYes">Xác nhận</button></div>
 </div></div>
 <div class="toast" id="toast"></div>
+<div id="okFlash" aria-hidden="true"></div>
 
 <script src="config.js"></script>
 <script src="xlsx-lite.js"></script>

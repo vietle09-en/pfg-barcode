@@ -20,7 +20,7 @@ const LIM = {code:128, note:120, pl:60, name:50, qty:1000000};
 function clean(v, max){
   return String(v ?? "").replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, "").trim().slice(0, max);
 }
-const LOAI = {NHAP:"Nhập kho", XUAT:"Xuất kho", KIEMKE:"Kiểm kê"};
+const LOAI = {NHAP:"Nhập kho", XUAT:"Xuất kho", KIEMKE:"Kiểm kê", DOIKINH:"Dời kính"};
 const K_REC = "pfg_records_v1", K_SET = "pfg_settings_v1";
 const $ = id => document.getElementById(id);
 
@@ -35,19 +35,23 @@ if (!Array.isArray(records)) records = [];
 records = records.filter(r => r && typeof r==="object" && typeof r.ma==="string" && typeof r.id==="string");
 let settings = store.get(K_SET, null);
 if (!settings || typeof settings!=="object") settings = {name:"", kho:(CFG.KHO||[])[0]||"", fast:false};
+// Không còn chọn kho trong Cài đặt: luôn dùng kho mặc định trong config.js (cột Kho trong Excel giữ nguyên)
+if (!settings.kho) settings.kho = (CFG.KHO||[])[0]||"";
 const saveRecords = () => {
   const ok = store.set(K_REC, records);
-  if (!ok){ toast("⛔ Bộ nhớ máy đầy — chưa lưu được. Hãy Gửi ngay rồi xoá bớt danh sách.", 5000); }
+  if (!ok){ toast("⛔ Bộ nhớ máy đầy — chưa lưu được. Hãy bấm nút chia sẻ (góc trên màn Danh sách) rồi xoá bớt danh sách.", 5000); }
   return ok;
 };
 // ---------- Lịch sử khoá trên máy (vẫn giữ sau khi xoá danh sách) ----------
-// Nhập kho, Xuất kho: khoá vĩnh viễn · Kiểm kê: khoá theo đợt
+// Cụ chốt 08/12/2026 21:23: Nhập kho, Xuất kho, Kiểm kê KHÔNG còn khoá vĩnh viễn.
+// Trùng = mã đang có trong danh sách trên máy của nghiệp vụ đó. Gửi rồi xoá danh sách -> quét lại coi là mã mới.
+// (Lịch sử cũ vẫn để nguyên trong máy nhưng không dùng để chặn nữa.)
 const K_HIST = "pfg_hist_v1", HIST_LOAI = ["NHAP","XUAT","KIEMKE"];
 let hist = store.get(K_HIST, null);
 if (!hist || typeof hist!=="object") hist = {};
 HIST_LOAI.forEach(k=>{ if(!Array.isArray(hist[k])) hist[k]=[]; });
 const saveHist = () => store.set(K_HIST, hist);
-function histAdd(lo, codes){ const st=new Set(hist[lo]); codes.forEach(c=>st.add(c)); hist[lo]=[...st]; saveHist(); }
+function histAdd(lo, codes){ if (!HIST_LOAI.includes(lo)) return; const st=new Set(hist[lo]); codes.forEach(c=>st.add(c)); hist[lo]=[...st]; saveHist(); }
 function histDel(lo, code){ hist[lo]=hist[lo].filter(c=>c!==code); saveHist(); }
 // Đợt kiểm kê do máy chủ quyết định (chưa nối máy chủ: đợt kết thúc khi xoá danh sách Kiểm kê)
 const curDot = () => API_URL ? (settings.dot||"") : "";
@@ -57,7 +61,7 @@ function setDot(d){
   hist.KIEMKE=[]; saveHist(); rebuildIdx();
 }
 // Mở khoá 1 lần (sau khi quản lý mở khoá hàng trả về)
-const allowOnce = {NHAP:new Set(), XUAT:new Set(), KIEMKE:new Set()};
+const allowOnce = {NHAP:new Set(), XUAT:new Set(), KIEMKE:new Set(), DOIKINH:new Set()};
 
 // ID ngẫu nhiên an toàn (crypto) để chống trùng khi gửi lại
 const uid = () => { const a=new Uint32Array(2); crypto.getRandomValues(a); return Date.now().toString(36)+"-"+a[0].toString(36)+a[1].toString(36); };
@@ -77,8 +81,26 @@ function beep(){
     o.frequency.value=1800; g.gain.value=0.15; o.connect(g); g.connect(audioCtx.destination);
     o.start(); o.stop(audioCtx.currentTime+0.12);
   }catch(e){}
-  if (navigator.vibrate) navigator.vibrate(80);
+  haptic(150);
+  okFlash();
 }
+// Rung: Android dùng navigator.vibrate. iPhone (Safari) KHÔNG hỗ trợ vibrate -> thử cách bật/tắt công tắc
+// <input type="checkbox" switch> (iOS 18+ phát rung nhẹ). Không đảm bảo trên mọi đời iPhone.
+let hapticLbl=null;
+function haptic(ms){
+  try{
+    if (navigator.vibrate && navigator.vibrate(ms)) return;
+    if (!hapticLbl){
+      const id="pfgHaptic", cb=document.createElement("input");
+      cb.type="checkbox"; cb.id=id; cb.setAttribute("switch",""); cb.tabIndex=-1; cb.className="s-haptic"; cb.setAttribute("aria-hidden","true");
+      hapticLbl=document.createElement("label"); hapticLbl.htmlFor=id; hapticLbl.className="s-haptic"; hapticLbl.setAttribute("aria-hidden","true");
+      document.body.append(cb, hapticLbl);
+    }
+    hapticLbl.click();
+  }catch(e){}
+}
+// Màn hình nháy xanh khi quét thành công
+function okFlash(){ const f=$("okFlash"); if(!f) return; f.classList.remove("on"); void f.offsetWidth; f.classList.add("on"); }
 
 // Hộp thoại: ask(tiêu đề, nội dung, {yes:"Xác nhận", no:"Huỷ"}) -> Promise<true/false>. Truyền yes:null để chỉ có nút Đóng.
 function ask(title, msg, o={}){
@@ -96,33 +118,41 @@ function errBeep(){
     o.type="square"; o.frequency.value=380; g.gain.value=0.12; o.connect(g); g.connect(audioCtx.destination);
     o.start(); o.stop(audioCtx.currentTime+0.35); }catch(e){}
   if (navigator.vibrate) navigator.vibrate([120,80,120]);
+  else { haptic(0); setTimeout(()=>haptic(0), 200); }   // iPhone: rung 2 nhịp (không đảm bảo mọi đời máy)
 }
 
 // ---------- Chỉ mục chống trùng mã (theo từng nghiệp vụ) — tra cứu tức thì ----------
 let codeIdx = {};
 function rebuildIdx(){
   codeIdx={};
-  HIST_LOAI.forEach(k=>{ codeIdx[k]=new Set(hist[k]); });
+  HIST_LOAI.forEach(k=>{ codeIdx[k]=new Set(); });
   records.forEach(r=>{
     if (r.loai==="KIEMKE" && (r.dot||"")!==curDot()) return;   // kiểm kê đợt cũ không khoá đợt mới
     (codeIdx[r.loai] ||= new Set()).add(r.ma);
   });
 }
-const hasCode = (lo, ma) => !(allowOnce[lo] && allowOnce[lo].has(ma)) && !!(codeIdx[lo] && codeIdx[lo].has(ma));
+// Dời kính: khoá theo CÙNG 1 người + CÙNG danh sách đang lưu trên máy (Cụ chốt 07/12/2026).
+// Xoá danh sách thì quét lại được; không ghi vào lịch sử khoá vĩnh viễn.
+const hasDoiKinh = ma => records.some(r=>r.loai==="DOIKINH" && r.ma===ma && r.nguoi===settings.name);
+const hasCode = (lo, ma) => lo==="DOIKINH" ? hasDoiKinh(ma) : !(allowOnce[lo] && allowOnce[lo].has(ma)) && !!(codeIdx[lo] && codeIdx[lo].has(ma));
 rebuildIdx();
 function warnDup(code){
-  errBeep(); toast("Mã này đã được quét", 2000);
+  const msg = loai==="DOIKINH" ? "Mã này đã được quét" : "Mã trùng lặp — đã có trong danh sách";
+  errBeep(); toast(msg, 2000);
   $("lastCode").textContent=code;
-  $("lastInfo").textContent="⚠︎ Mã này đã được quét"; $("lastInfo").classList.add("warnTxt");
+  $("lastInfo").textContent="⚠︎ "+msg; $("lastInfo").classList.add("warnTxt");
   $("lastCard").classList.remove("dup","flash"); void $("lastCard").offsetWidth; $("lastCard").classList.add("dup");
   const can = !!API_URL && (loai==="NHAP" || loai==="XUAT");
   $("btnUnlock").hidden = !can; $("btnUnlock").dataset.ma = code;
 }
 
 // ---------- Phân loại (Nhập kho, Xuất kho, Kiểm kê) ----------
-const PL_LOAI = ["NHAP","XUAT","KIEMKE"];
+const PL_LOAI = ["NHAP","KIEMKE","DOIKINH"];   // Xuất kho không nhập phân loại (Cụ chốt 07/12/2026)
 const hasPL = () => PL_LOAI.includes(loai);
 const curPL = () => hasPL() ? clean($("phanLoai").value, LIM.pl) : "";
+// Nhập kho, Kiểm kê, Dời kính: phải điền "Nhập phân loại" mới được quét (Cụ chốt 08/12/2026)
+const missingPL = () => hasPL() && !curPL();
+function warnPL(){ errBeep(); toast("Nhập phân loại trước khi quét", 2500); $("plCard").classList.remove("dup"); void $("plCard").offsetWidth; $("plCard").classList.add("dup"); $("phanLoai").focus(); }
 
 // ---------- Điều hướng ----------
 let cur = "home", loai = null, listMode = "all";
@@ -148,31 +178,28 @@ $("btnBack").onclick = () => { if (cur==="list") show("scan"); else show("home")
 $("btnRight").onclick = () => show("set");
 document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => {
   if (!settings.name){ toast("Nhập họ tên người quét trước"); show("set"); return; }
-  loai = b.dataset.go; show("scan"); updateLast(); startScan();
+  loai = b.dataset.go; show("scan"); updateLast();
+  if (missingPL()){ toast("Nhập phân loại rồi bấm Quét", 2500); $("phanLoai").focus(); } else startScan();
 });
 $("btnList").onclick = () => show("list");
 
 // ---------- Cài đặt ----------
 function renderSettings(){
   $("setName").value = settings.name;
-  const sel=$("setKho"); sel.innerHTML="";
-  (CFG.KHO||[]).forEach(k=>{ const o=document.createElement("option"); o.value=o.textContent=k; sel.appendChild(o); });
-  $("setFmt").value = fmtKey();
-  sel.value = settings.kho; sel.parentElement.querySelector("label:nth-of-type(2)");
-  sel.disabled = !(CFG.KHO||[]).length;
   $("dotCard").hidden = !API_URL; $("dotNow").textContent = settings.dot || "(chưa nhận từ máy chủ)";
-  $("setApi").textContent = API_URL ? "Đã cấu hình máy chủ Google Sheets." : "Gửi dữ liệu bằng file Excel qua nút Gửi ngay (chưa nối Google Sheets).";
+  $("setApi").textContent = API_URL ? "Đã cấu hình máy chủ Google Sheets." : "Gửi dữ liệu bằng file Excel qua nút chia sẻ ở màn Danh sách (chưa nối Google Sheets).";
 }
 $("btnSave").onclick = () => {
   const n=clean($("setName").value, LIM.name);
   if (!n){ toast("Chưa nhập họ tên"); return; }
-  settings.name=n; settings.kho=$("setKho").value||""; settings.fmt=$("setFmt").value; store.set(K_SET, settings); sendCfg();
+  settings.name=n; store.set(K_SET, settings);
   toast("Đã lưu"); show("home");
 };
 
 // ---------- Máy quét (zxing-cpp WebAssembly, giải mã ở luồng riêng) ----------
 const FMT_SETS = {
-  auto:   ["Code128","Code39","Code93","EAN13","EAN8","UPCA","UPCE","ITF","Codabar","QRCode","DataMatrix"],
+  // Mã vạch thẳng + QR. Bỏ DataMatrix (không có trên tem) -> giải mã nhanh gần gấp đôi, tỉ lệ đọc không đổi (đo 07/12/2026)
+  auto:   ["Code128","Code39","Code93","EAN13","EAN8","UPCA","UPCE","ITF","Codabar","QRCode"],
   linear: ["Code128","Code39","Code93","EAN13","EAN8","UPCA","UPCE","ITF","Codabar"],
   qr:     ["QRCode","DataMatrix"],
 };
@@ -186,7 +213,8 @@ let stream=null, worker=null, workerReady=null, busy=false, frameCan=null, frame
 const video=$("video"), guide=$("guide");
 const scanStats={n:0, ms:0};
 
-function fmtKey(){ return FMT_SETS[settings.fmt] ? settings.fmt : "auto"; }
+// Loại mã cố định: tự nhận mã vạch thẳng + QR (không còn ô chọn trong Cài đặt)
+function fmtKey(){ return "auto"; }
 function applyGuide(){
   const r=REGIONS[fmtKey()];
   guide.style.width=(r.w*100)+"%"; guide.style.height=(r.h*100)+"%";
@@ -239,6 +267,7 @@ function grab(){
 let startToken=0;   // mỗi lần bấm Quét/Dừng tăng 1 -> lần mở camera cũ tự huỷ, không báo lỗi nhầm
 async function startScan(){
   if (scanning) return;
+  if (missingPL()){ warnPL(); return; }
   const my=++startToken;
   unlockAudio();
   $("btnScan").textContent="… Đang mở";
@@ -248,9 +277,11 @@ async function startScan(){
       navigator.mediaDevices.getUserMedia({audio:false, video:{facingMode:{ideal:"environment"}, width:{ideal:1920}, height:{ideal:1080}}})
     ]);
     if (my!==startToken || cur!=="scan"){ s.getTracks().forEach(t=>t.stop()); return; }  // đã rời màn quét
+    // Bấm Quét/đổi nghiệp vụ dồn dập: luồng camera cũ chưa tắt thì tắt trước, tránh camera bị giữ ngầm
+    if (stream && stream!==s) stopTracks(stream);
     stream=s; sendCfg();
     video.srcObject=stream; await video.play();
-    if (my!==startToken){ return; }
+    if (my!==startToken){ if (stream!==s) stopTracks(s); return; }
     const track=stream.getVideoTracks()[0];
     try{ await track.applyConstraints({advanced:[{focusMode:"continuous"}]}); }catch(e){}
     applyGuide(); $("reader").classList.add("live");
@@ -266,6 +297,7 @@ async function startScan(){
     console.warn(e);
   }
 }
+function stopTracks(s){ try{ s.getTracks().forEach(t=>t.stop()); }catch(e){} }
 function stopScan(){
   startToken++; scanning=false; busy=false;
   if (stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; }
@@ -283,12 +315,12 @@ function onDecoded(text, format){
   // Phải đưa mã ra khỏi khung ≥ 1 giây (hoặc quét mã khác) mới tính lần mới.
   if (code===lastHit.code && now-lastHit.seen<DUP_MS){ lastHit.seen=now; return; }
   lastHit={code,seen:now};
+  if (missingPL()){ stopScan(); warnPL(); return; }   // xoá ô phân loại khi đang quét
   if (hasCode(loai, code)){ warnDup(code); return; }   // đã có trong nghiệp vụ này
   beep();
   guide.classList.remove("hit"); void guide.offsetWidth; guide.classList.add("hit");
   lastFmt = format || "";
-  if (settings.fast){ addRecord(code, 1, ""); }
-  else openSheet(code);
+  addRecord(code, 1, "");   // Quét nhanh luôn bật ngầm ở cả 4 nghiệp vụ (SL = 1, tự lưu, không hỏi) — Cụ chốt 07/12/2026
 }
 let lastFmt="";
 if (IS_DEV){ window.__pfgSimulateScan = onDecoded; window.__pfgScanStats = scanStats; } // chỉ dùng khi kiểm thử
@@ -303,7 +335,6 @@ function openSheet(code){
 function closeSheet(){
   $("sheet").classList.remove("on"); paused=false;
 }
-$("btnManual").onclick = () => { lastFmt=""; openSheet(""); };
 $("fCancel").onclick = closeSheet;
 $("fOk").onclick = () => {
   const code=clean($("fCode").value, LIM.code), qty=parseFloat(String($("fQty").value).replace(",","."));
@@ -313,7 +344,6 @@ $("fOk").onclick = () => {
   if (addRecord(code, qty, clean($("fNote").value, LIM.note))) closeSheet();
 };
 $("phanLoai").oninput = e => { settings.pl = settings.pl||{}; settings.pl[loai]=clean(e.target.value, LIM.pl); store.set(K_SET, settings); };
-$("fastMode").onchange = e => { settings.fast=e.target.checked; store.set(K_SET, settings); };
 
 // ---------- Ghi nhận ----------
 function addRecord(code, qty, note){
@@ -378,64 +408,93 @@ function renderList(){
   });
 }
 // ---------- File Excel .xlsx ----------
-const XLSX_COLS = [
-  {title:"Loại", type:"text", width:11}, {title:"Mã vạch", type:"text", width:24}, {title:"SL", type:"number", width:7},
-  {title:"Ghi chú", type:"text", width:20}, {title:"Người quét", type:"text", width:18}, {title:"Kho", type:"text", width:14},
-  {title:"Thời gian quét", type:"date", width:20}, {title:"Loại mã", type:"text", width:11},
-];
-function buildXlsx(rows){
-  const base = rows.map(r=>[LOAI[r.loai], r.ma, Number(r.sl), r.ghichu, r.nguoi, r.kho, new Date(r.tg), r.fmt||""]);
-  if (!hasPL()) return PFGXlsx.build({ sheetName: LOAI[loai], columns: XLSX_COLS, rows: base });
-  const cols=[...XLSX_COLS]; cols.splice(2,0,{title:"Phân loại", type:"text", width:18});
-  return PFGXlsx.build({ sheetName: LOAI[loai], columns: cols, rows: base.map((b,i)=>{ const x=[...b]; x.splice(2,0,rows[i].phanloai||""); return x; }) });
+// Cột file đầu ra theo mẫu Cụ chốt 08/12/2026:
+// Xuất kho: STT | Barcode | Quantity | RecordTime | Name
+// Nhập kho, Kiểm kê, Dời kính: STT | Barcode | Quantity | RecordTime | Type | Name   (Type = ô "Nhập phân loại")
+// RecordTime ghi dạng chữ d/m/yyyy H:m:s như mẫu (vd. 8/12/2026 0:25:4).
+const recTime = iso => { const d=new Date(iso); return `${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()} ${d.getHours()}:${d.getMinutes()}:${d.getSeconds()}`; };
+function outCols(){
+  return [{title:"STT", type:"number", width:6}, {title:"Barcode", type:"text", width:24}, {title:"Quantity", type:"number", width:10},
+    {title:"RecordTime", type:"text", width:20}, ...(hasPL()?[{title:"Type", type:"text", width:12}]:[]), {title:"Name", type:"text", width:16}];
 }
-if (IS_DEV) window.__pfgBuildXlsx = buildXlsx; // chỉ dùng khi kiểm thử
+const outRows = rows => rows.map((r,i)=>[i+1, r.ma, Number(r.sl), recTime(r.tg), ...(hasPL()?[r.phanloai||""]:[]), r.nguoi]);
+function buildXlsx(rows){
+  return PFGXlsx.build({ sheetName: LOAI[loai], columns: outCols(), rows: outRows(rows) });
+}
+const noAccent = v => v.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d").replace(/Đ/g,"D");
+// File .csv cho Android (Chrome chỉ cho chia sẻ .csv, không cho .xlsx).
+// Dấu chấm phẩy ";": Excel máy tính cài vùng Việt Nam tách cột theo ";" (dấu phẩy bị dồn 1 cột — Cụ thử thật 08/12),
+// Google Sheets trên điện thoại tự nhận dấu phân cách.
+// File chỉ gồm chữ không dấu (ASCII), KHÔNG có BOM: Google Sheets Android đọc UTF-8 thành mã Tây Âu -> "ï»¿STT", "HoÃ ng Cáº©m"
+// (Cụ thử thật 08/12 20:29). Cụ chốt: được bỏ dấu tiếng Việt trong file .csv. File .xlsx (iPhone) vẫn giữ dấu.
+// Mã vạch ghi dạng ="..." để Excel/Google Sheets giữ nguyên 16–19 số (không thành E+15). Ô chữ bắt đầu bằng = + - @ được thêm ' để chống chèn công thức.
+function buildCsv(rows){
+  const txt=v=>{ v=noAccent(String(v??"")).replace(/[\t\r\n]/g," ").replace(/[^\x20-\x7e]/g,"?"); if (/^[=+\-@]/.test(v)) v="'"+v; return /[",;]/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v; };
+  const asText=v=>'"=""'+noAccent(String(v??"")).replace(/[^\x20-\x7e]/g,"?").replace(/"/g,'""""')+'"""';   // giữ nguyên chữ, Excel/Sheets không tự đổi
+  const num=n=>Number.isInteger(n) ? String(n) : txt(String(n));
+  const cols=outCols();
+  const cell=(v,c)=> c.title==="Barcode"||c.title==="RecordTime" ? asText(v) : c.type==="number" ? num(v) : txt(v);
+  const lines=[cols.map(c=>txt(c.title)).join(";")].concat(outRows(rows).map(r=>r.map((v,k)=>cell(v,cols[k])).join(";")));
+  return new TextEncoder().encode(lines.join("\r\n")+"\r\n");
+}
+if (IS_DEV){ window.__pfgBuildXlsx = buildXlsx; window.__pfgBuildCsv = buildCsv; } // chỉ dùng khi kiểm thử
 // Gửi file qua bảng chia sẻ của điện thoại (Zalo, Mail…). Trả về true nếu đã gửi/lưu, false nếu người dùng huỷ.
-async function shareRows(rows, tag){
+// Tên file (Cụ chốt 08/12): nghiepvu_tennguoiquet_ngaythangnam_sttfilegui  (vd. NHAP_Vietle_08122026_1.csv)
+// STT file gửi đếm riêng theo nghiệp vụ + người quét + ngày, chỉ tăng khi gửi thành công.
+const K_FSTT = "pfg_filestt_v1";
+async function shareRows(rows){
   const d=new Date(), p2=n=>String(n).padStart(2,"0");
-  const ten=settings.name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d").replace(/Đ/g,"D").replace(/[^A-Za-z0-9]/g,"");
-  const name=`${loai}_${tag}_${ten}_${d.getFullYear()}${p2(d.getMonth()+1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}.xlsx`;
+  const ten=noAccent(settings.name).replace(/[^A-Za-z0-9]/g,"");
+  const ngay=`${p2(d.getDate())}${p2(d.getMonth()+1)}${d.getFullYear()}`, key=`${loai}_${ten}_${ngay}`;
+  const cnt=store.get(K_FSTT, {}), stt=(cnt.d===ngay && cnt[key]||0)+1;
+  const base=`${key}_${stt}`, name=base+".xlsx";
+  const ok = await shareFile(rows, base, name);
+  if (ok){ const c=(cnt.d===ngay)?cnt:{d:ngay}; c[key]=stt; store.set(K_FSTT, c); }
+  return ok;
+}
+async function shareFile(rows, base, name){
   const file=new File([buildXlsx(rows)], name, {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
-  if (navigator.canShare && navigator.canShare({files:[file]})){
-    try{ await navigator.share({files:[file], title:name}); return true; }
-    catch(e){ if (e.name==="AbortError") return false; }
+  // iPhone/iPad (Safari): chia sẻ được .xlsx.
+  // Chrome (Android…): canShare() báo được nhưng share() TỪ CHỐI .xlsx (NotAllowedError) -> gửi thẳng .csv (nằm trong danh sách Chrome cho phép).
+  const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints>1);
+  let share=null, err="";
+  if (navigator.canShare){
+    if (isApple && navigator.canShare({files:[file]})) share=file;
+    else { const csv=new File([buildCsv(rows)], base+".csv", {type:"text/csv"}); if (navigator.canShare({files:[csv]})) share=csv; }
+  }
+  if (share){
+    try{ await navigator.share({files:[share], title:share.name}); return true; }
+    catch(e){ if (e.name==="AbortError") return false; err=" ("+clean(e.name,40)+")"; }
   }
   const a=document.createElement("a"); a.href=URL.createObjectURL(file); a.download=name; a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
-  return true;
+  // Không mở được bảng chia sẻ (vd. mở link trong Zalo/Facebook) -> chỉ đánh dấu đã gửi khi người dùng xác nhận
+  const why = navigator.share ? "Trình duyệt này không cho chia sẻ loại file này"+err+"." : "Trình duyệt này không mở được bảng chia sẻ (thường do mở link bên trong Zalo/Facebook — hãy mở bằng Chrome hoặc Safari).";
+  return await ask("Không mở được bảng chia sẻ", `${why} File ${name} đã được tải về máy (mục Tải xuống). Bạn đã gửi file này đi chưa?`, {yes:"Đã gửi", no:"Chưa"});
 }
 function markSent(rows){
   const ids=new Set(rows.map(r=>r.id));
   records.forEach(r=>{ if(ids.has(r.id)) r.sent=true; });
   saveRecords(); renderList(); refreshSync();
 }
-// Gửi ngay: file Excel gồm các dòng CHƯA gửi
+// Nút "Gửi ngay" đã bỏ (Cụ chốt 08/12 20:33): gửi file bằng nút chia sẻ ở góc trên màn Danh sách.
 // Có máy chủ: chỉ đưa vào file những dòng máy chủ đã xác nhận KHÔNG TRÙNG
 const confirmed = r => !API_URL || r.srv==="ok";
-$("btnSync").onclick=async()=>{
-  const all=records.filter(x=>x.loai===loai && !x.sent), rows=all.filter(confirmed), wait=all.length-rows.length;
-  if (!rows.length){
-    toast(wait ? `${wait} dòng đang chờ máy chủ kiểm tra trùng (cần mạng) — chưa gửi được.` : "Không còn dòng nào chưa gửi. Muốn gửi lại cả danh sách: bấm biểu tượng chia sẻ ở trên.", 3500);
-    if (API_URL) syncNow(); return;
-  }
-  if (await shareRows(rows, "MOI")){ markSent(rows); toast(`Đã gửi ${rows.length} dòng`+(wait?` · còn ${wait} dòng chờ máy chủ`:"")); }
-  if (API_URL) syncNow();
-};
 // Chia sẻ toàn bộ danh sách của nghiệp vụ
 $("btnShareAll").onclick=async()=>{
   const all=records.filter(x=>x.loai===loai), rows=all.filter(confirmed), wait=all.length-rows.length;
   if (!rows.length){ toast(wait ? `${wait} dòng đang chờ máy chủ kiểm tra trùng (cần mạng).` : "Chưa có dữ liệu"); return; }
-  if (await shareRows(rows, "TOANBO")){ markSent(rows); toast(`Đã gửi toàn bộ ${rows.length} dòng`+(wait?` · còn ${wait} dòng chờ máy chủ`:"")); }
+  if (await shareRows(rows)){ markSent(rows); toast(`Đã gửi toàn bộ ${rows.length} dòng`+(wait?` · còn ${wait} dòng chờ máy chủ`:"")); }
+  if (API_URL) syncNow();
 };
 // Xoá toàn bộ: chỉ cho xoá khi TẤT CẢ đã gửi
 $("btnTrash").onclick=async()=>{
   const rows=records.filter(x=>x.loai===loai);
   if (!rows.length){ toast("Danh sách đang trống"); return; }
   const unsent=rows.filter(r=>!r.sent).length;
-  if (unsent){ await ask("Bạn không xoá được.", `Còn ${unsent} dòng chưa gửi. Hãy bấm "Gửi ngay" trước.`, {yes:null}); return; }
+  if (unsent){ await ask("Bạn không xoá được.", `Còn ${unsent} dòng chưa gửi. Hãy bấm nút chia sẻ (góc trên) để gửi trước.`, {yes:null}); return; }
   if (await ask("Bạn có đồng ý xoá file không?", `Xoá ${rows.length} dòng ${LOAI[loai]} khỏi máy.`, {yes:"Xác nhận", no:"Huỷ"})){
-    // Nhập/Xuất: khoá vĩnh viễn. Kiểm kê: có máy chủ thì khoá hết đợt; chưa nối máy chủ thì xoá = kết thúc đợt
-    if (loai!=="KIEMKE" || API_URL) histAdd(loai, rows.filter(r=>loai!=="KIEMKE" || (r.dot||"")===curDot()).map(r=>r.ma));
+    // Xoá danh sách = hết trùng: quét lại các mã này được coi là mã mới (cả 4 nghiệp vụ, Cụ chốt 08/12/2026)
     records=records.filter(x=>x.loai!==loai); rebuildIdx(); saveRecords(); renderList(); refreshSync(); toast("Đã xoá");
   }
 };
@@ -446,13 +505,13 @@ function refreshSync(){
   const inLoai = (cur==="scan"||cur==="list") && loai;
   const pend=records.filter(r=>!r.sent && (!inLoai || r.loai===loai)).length;
   const bar=$("syncBar");
-  if (API_PROBLEM) bar.textContent = `⚠︎ Không gửi Google Sheets: ${API_PROBLEM}. Dữ liệu vẫn gửi bằng Excel qua nút Gửi ngay.`;
-  else if (!API_URL) bar.textContent = pend ? `⏳ ${pend} dòng ${inLoai?LOAI[loai]+" ":""}chưa gửi — vào Danh sách, bấm Gửi ngay` : `✅ ${inLoai?LOAI[loai]+": ":""}không có dòng nào chưa gửi`;
+  if (API_PROBLEM) bar.textContent = `⚠︎ Không gửi Google Sheets: ${API_PROBLEM}. Dữ liệu vẫn gửi bằng file qua nút chia sẻ.`;
+  else if (!API_URL) bar.textContent = pend ? `⏳ ${pend} dòng ${inLoai?LOAI[loai]+" ":""}chưa gửi — vào Danh sách, bấm nút chia sẻ` : `✅ ${inLoai?LOAI[loai]+": ":""}không có dòng nào chưa gửi`;
   else if (syncing) bar.textContent="🔄 Đang kiểm tra trùng với máy chủ…";
   else {
     const wait=records.filter(r=>r.srv!=="ok" && (!inLoai || r.loai===loai)).length;
     if (wait) bar.textContent=`🔄 ${wait} dòng chờ máy chủ kiểm tra trùng${lastErr?" · lỗi: "+lastErr:""}${navigator.onLine?"":" · mất mạng"}`;
-    else bar.textContent = pend ? `✅ Máy chủ đã xác nhận · ${pend} dòng chưa gửi Excel — bấm Gửi ngay` : "✅ Máy chủ đã xác nhận hết, không còn dòng chưa gửi";
+    else bar.textContent = pend ? `✅ Máy chủ đã xác nhận · ${pend} dòng chưa gửi file — bấm nút chia sẻ` : "✅ Máy chủ đã xác nhận hết, không còn dòng chưa gửi";
   }
   renderBadges();
 }
@@ -567,15 +626,16 @@ document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState=
 setInterval(syncNow, 30000);
 
 // ---------- Khởi động ----------
-$("fastMode").checked = !!settings.fast;
 // Tự kiểm tra đủ file trên máy chủ (hay quên upload khi cập nhật)
 const REQUIRED_FILES = ["config.js","app.js","app.css","xlsx-lite.js","scan-worker.js","zxing-reader.js","zxing_reader.wasm","manifest.webmanifest","sw.js"];
 let missingFiles = [];
 async function checkFiles(){
   if (!navigator.onLine) return;
   const miss = [];
-  await Promise.all(REQUIRED_FILES.map(f => fetch(f+"?check="+Date.now(), {method:"HEAD", cache:"no-store"})
-    .then(r => { if (!r.ok) miss.push(f); }).catch(()=>{})));
+  // Một số máy chủ không trả lời HEAD -> thử lại bằng GET trước khi báo thiếu file
+  const exists = f => fetch(f+"?check="+Date.now(), {method:"HEAD", cache:"no-store"})
+    .then(r => r.ok || fetch(f+"?check="+Date.now(), {cache:"no-store"}).then(g => g.ok, () => true), () => true);
+  await Promise.all(REQUIRED_FILES.map(f => exists(f).then(ok => { if (!ok) miss.push(f); })));
   missingFiles = miss.sort();
   if (miss.length){
     const bar=$("fileWarn"); bar.hidden=false;
@@ -583,6 +643,11 @@ async function checkFiles(){
   }
 }
 checkFiles();
+// Android mở link bên trong Zalo/Facebook (WebView): không có bảng chia sẻ -> báo + nút mở bằng Chrome
+if (/Android/i.test(navigator.userAgent) && !navigator.share){
+  $("inAppWarn").hidden=false;
+  $("openChrome").href = "intent://"+location.host+location.pathname+location.search+"#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url="+encodeURIComponent(location.href)+";end";
+}
 refreshSync(); syncNow();
 if (API_URL) api({action:"info"}).then(()=>{ if (cur==="set") renderSettings(); });
 if (!settings.name) show("set");
