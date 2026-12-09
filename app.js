@@ -13,6 +13,11 @@ const API_OK = typeof CFG.API_URL==="string" && (/^https:\/\/script\.google\.com
 const TOKEN_OK = typeof CFG.TOKEN==="string" && CFG.TOKEN.length>=12 && CFG.TOKEN!==DEFAULT_TOKEN;
 const API_URL = API_OK && TOKEN_OK ? CFG.API_URL : "";
 const API_PROBLEM = !CFG.API_URL ? "" : !API_OK ? "API_URL không hợp lệ" : !TOKEN_OK ? "TOKEN còn mặc định hoặc quá ngắn (cần ≥ 12 ký tự)" : "";
+// Gửi Google Sheets bằng nút chia sẻ (v1.4, Cụ chốt 09/12/2026) — cấu hình riêng, KHÔNG bật khoá trùng máy chủ (API_URL)
+const SHEETS_OK = typeof CFG.SHEETS_URL==="string" && (/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(CFG.SHEETS_URL) || (IS_DEV && CFG.SHEETS_URL.startsWith(location.origin+"/")));
+const SHEETS_TOKEN_OK = typeof CFG.SHEETS_TOKEN==="string" && CFG.SHEETS_TOKEN.length>=12 && CFG.SHEETS_TOKEN!==DEFAULT_TOKEN;
+const SHEETS_URL = SHEETS_OK && SHEETS_TOKEN_OK ? CFG.SHEETS_URL : "";
+const SHEETS_PROBLEM = !CFG.SHEETS_URL ? "" : !SHEETS_OK ? "SHEETS_URL không hợp lệ" : !SHEETS_TOKEN_OK ? "SHEETS_TOKEN còn mặc định hoặc quá ngắn (cần ≥ 12 ký tự)" : "";
 
 // ---------- Làm sạch dữ liệu nhập ----------
 // Bỏ ký tự điều khiển & ký tự đảo chiều chữ (dùng để giả mạo hiển thị), cắt độ dài tối đa
@@ -187,7 +192,9 @@ $("btnList").onclick = () => show("list");
 function renderSettings(){
   $("setName").value = settings.name;
   $("dotCard").hidden = !API_URL; $("dotNow").textContent = settings.dot || "(chưa nhận từ máy chủ)";
-  $("setApi").textContent = API_URL ? "Đã cấu hình máy chủ Google Sheets." : "Gửi dữ liệu bằng file Excel qua nút chia sẻ ở màn Danh sách (chưa nối Google Sheets).";
+  $("setApi").textContent = SHEETS_URL ? "Nút chia sẻ ở màn Danh sách: chọn gửi file (Zalo…) hoặc gửi lên Google Sheets."
+    : SHEETS_PROBLEM ? `⚠︎ Chưa gửi được Google Sheets: ${SHEETS_PROBLEM}. Hiện chỉ gửi file qua nút chia sẻ.`
+    : API_URL ? "Đã cấu hình máy chủ Google Sheets." : "Gửi dữ liệu bằng file Excel qua nút chia sẻ ở màn Danh sách (chưa nối Google Sheets).";
 }
 $("btnSave").onclick = () => {
   const n=clean($("setName").value, LIM.name);
@@ -484,9 +491,63 @@ const confirmed = r => !API_URL || r.srv==="ok";
 $("btnShareAll").onclick=async()=>{
   const all=records.filter(x=>x.loai===loai), rows=all.filter(confirmed), wait=all.length-rows.length;
   if (!rows.length){ toast(wait ? `${wait} dòng đang chờ máy chủ kiểm tra trùng (cần mạng).` : "Chưa có dữ liệu"); return; }
-  if (await shareRows(rows)){ markSent(rows); toast(`Đã gửi toàn bộ ${rows.length} dòng`+(wait?` · còn ${wait} dòng chờ máy chủ`:"")); }
+  // Đã cấu hình Google Sheets: cho chọn kênh gửi. Chưa cấu hình: gửi file như v1.3.
+  const kenh = SHEETS_URL ? await askShare(rows) : "file";
+  if (kenh==="sheet") await sendSheets(rows);
+  else if (kenh==="file" && await shareRows(rows)){ markSent(rows); toast(`Đã gửi toàn bộ ${rows.length} dòng`+(wait?` · còn ${wait} dòng chờ máy chủ`:"")); }
   if (API_URL) syncNow();
 };
+// ---------- Gửi Google Sheets "PFG barcode_output" (v1.4) ----------
+// Trả về "file" | "sheet" | null (huỷ)
+function askShare(rows){
+  return new Promise(res=>{
+    const left=rows.filter(r=>!r.gs).length;
+    $("shMsg").textContent = `${LOAI[loai]} · ${rows.length} dòng` + (left<rows.length ? ` · ${left} dòng chưa lên Google Sheets` : "");
+    const done=v=>{ $("dlgShare").classList.remove("on"); $("shFile").onclick=$("shSheet").onclick=$("shNo").onclick=null; res(v); };
+    $("shFile").onclick=()=>done("file"); $("shSheet").onclick=()=>done("sheet"); $("shNo").onclick=()=>done(null);
+    $("dlgShare").classList.add("on");
+  });
+}
+async function postSheets(payload){
+  if (!navigator.onLine) return {ok:false, error:"mất mạng"};
+  try{
+    const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(), 30000);
+    const res=await fetch(SHEETS_URL,{method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"},
+      credentials:"omit", cache:"no-store", referrerPolicy:"no-referrer", signal:ctl.signal,
+      body:JSON.stringify({...payload, token:CFG.SHEETS_TOKEN})});
+    clearTimeout(to);
+    const j=await res.json();
+    return (j && typeof j==="object") ? j : {ok:false, error:"phản hồi lạ"};
+  }catch(e){ return {ok:false, error: e.name==="AbortError" ? "quá thời gian chờ" : (e.message||"không kết nối được").slice(0,60)}; }
+}
+// Chỉ gửi các dòng CHƯA lên Sheets. Mỗi lô ≤ 500 dòng có mã lô riêng, lưu trên máy:
+// gửi lại (do mất mạng, hết giờ chờ) dùng lại đúng mã lô cũ -> máy chủ nhận ra và KHÔNG ghi trùng.
+let gsBusy=false;
+async function sendSheets(rows){
+  if (gsBusy) return;
+  const todo=rows.filter(r=>!r.gs);
+  if (!todo.length){ toast(`Cả ${rows.length} dòng đã có trên Google Sheets`); return; }
+  if (!navigator.onLine){ errBeep(); toast("Mất mạng — chưa gửi được Google Sheets. Có mạng thì bấm lại.", 3500); return; }
+  gsBusy=true;
+  const fresh=todo.filter(r=>!r.gsb);
+  for (let i=0; i<fresh.length; i+=500){ const b=uid(); fresh.slice(i,i+500).forEach(r=>{ r.gsb=b; }); }
+  saveRecords();
+  const groups=new Map();
+  todo.forEach(r=>{ if (!groups.has(r.gsb)) groups.set(r.gsb, []); groups.get(r.gsb).push(r); });
+  let okN=0, err="";
+  toast(`🔄 Đang gửi ${todo.length} dòng lên Google Sheets…`, 60000);
+  for (const [b, g] of groups){
+    const j=await postSheets({action:"sheet", loai, batch:b,
+      rows:g.map(r=>({ma:r.ma, sl:r.sl, tg:r.tg, pl:r.phanloai||"", nguoi:r.nguoi||""}))});
+    if (!j || j.ok!==true){ err=clean(j && j.error, 60)||"máy chủ từ chối"; break; }
+    g.forEach(r=>{ r.gs=true; r.sent=true; }); okN+=g.length;
+    saveRecords();
+  }
+  gsBusy=false; renderList(); refreshSync();
+  if (err){ errBeep(); $("toast").style.display="none";
+    await ask("Chưa gửi hết lên Google Sheets", `Đã gửi ${okN}/${todo.length} dòng. Lỗi: ${err}. Bấm nút chia sẻ → Google Sheets để gửi tiếp phần còn lại (không bị ghi trùng).`, {yes:null}); }
+  else toast(`✅ Đã gửi ${okN} dòng lên Google Sheets`);
+}
 // Xoá toàn bộ: chỉ cho xoá khi TẤT CẢ đã gửi
 $("btnTrash").onclick=async()=>{
   const rows=records.filter(x=>x.loai===loai);

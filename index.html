@@ -71,7 +71,7 @@
     <b id="dotNow">—</b>
     <button class="btn s-mt14" id="btnNewDot">Mở đợt kiểm kê mới (quản lý)</button>
   </div>
-  <p class="muted s-center">PFG Barcode PWA v1.3</p>
+  <p class="muted s-center">PFG Barcode PWA v1.4</p>
 </section>
 
 <!-- BẢNG NHẬP SỐ LƯỢNG -->
@@ -93,6 +93,12 @@
   <input id="qlPass" type="password" placeholder="Mật khẩu quản lý" maxlength="64" autocomplete="off">
   <input id="qlReason" class="s-mt14" placeholder="Lý do (bắt buộc)" maxlength="200" autocomplete="off">
   <div class="row s-mt16"><button class="btn" id="qlNo">Huỷ</button><button class="btn pri" id="qlYes">Xác nhận</button></div>
+</div></div>
+<div class="dlg" id="dlgShare"><div class="card">
+  <h3>Gửi danh sách</h3><p id="shMsg"></p>
+  <button class="btn pri" id="shSheet">📊 Gửi lên Google Sheets</button>
+  <button class="btn s-mt14" id="shFile">📄 Gửi file (Zalo…)</button>
+  <button class="btn s-mt14" id="shNo">Huỷ</button>
 </div></div>
 <div class="dlg" id="dlg"><div class="card">
   <h3 id="dlgTitle"></h3><p id="dlgMsg"></p>
