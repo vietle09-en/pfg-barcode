@@ -31,7 +31,7 @@ const TABS = {
              phanloai: { khoang: 1, mahang: 3, tenhang: 4, namNhap: 9, thangNhap: 10, thangSX: 11, ngaySX: 12, caSX: 13 } },
   KIEMKE:  { name: "Kiểm kê",  key: 5, cols: { pl: 2, ma: 5, sl: 6, tg: 7, nguoi: 8 } },
   DOIKINH: { name: "Dời kính", key: 5, cols: { pl: 2, ma: 5, sl: 6, tg: 7, nguoi: 8 } },
-  XUAT:    { name: "Xuất kho", key: 2, cols: { stt: 1, ma: 2, sl: 3, tg: 4 } },   // giữ nguyên mẫu, không có tên
+  XUAT:    { name: "Xuất kho", key: 2, cols: { stt: 1, ma: 2, sl: 3, tg: 4 }, timeFmt: "d/m/yyyy hh:mm:ss" },   // giữ nguyên mẫu: không có tên, giờ 2 chữ số như mẫu
 };
 const MAX_ROWS = 500;
 // Tab danh mục quy cách: cột A = Mã đầu mã vạch (6 số: loại kính + chiều dày 2 số + STT 3 số), E = Mã hàng, F = Tên hàng
@@ -212,7 +212,7 @@ function sheet_(req) {
     };
     put(c.ma, rows.map(r => r.ma), "@");
     put(c.sl, rows.map(r => r.sl));
-    put(c.tg, rows.map(r => r.tg), TIME_FMT);
+    put(c.tg, rows.map(r => r.tg), tab.timeFmt || TIME_FMT);
     if (c.pl) put(c.pl, rows.map(r => r.pl), "@");
     if (c.nguoi) put(c.nguoi, rows.map(r => r.nguoi), "@");
     if (c.stt) {
