@@ -1,5 +1,5 @@
 // =====================================================================
-//  PFG Barcode → Google Sheets "PFG barcode_output"   (v1.5: đăng nhập bằng email)
+//  PFG Barcode → Google Sheets "PFG barcode_output"   (v1.6: phân loại Nhập kho)
 //  Dán file này vào Apps Script (Tiện ích mở rộng → Apps Script), chạy hàm caiDat() 1 lần,
 //  rồi triển khai Web App. Xem HUONG_DAN_GOOGLE_SHEETS.md.
 // =====================================================================
@@ -26,12 +26,18 @@ const OTP_PER_HOUR = 5;      // mỗi email tối đa 5 mã / giờ
 // Tháng/Ngày/Ca SX, Ghi chú, mk, mv) KHÔNG bị đụng tới: để trống cho công thức hoặc thủ kho điền.
 // Người quét = Họ tên trong tab "Người dùng" của tài khoản đang đăng nhập (không tin tên do máy gửi lên).
 const TABS = {
-  NHAP:    { name: "Nhập kho", key: 5, cols: { pl: 2, ma: 5, sl: 6, tg: 7, nguoi: 8 } },
+  NHAP:    { name: "Nhập kho", key: 5, cols: { pl: 2, ma: 5, sl: 6, tg: 7, nguoi: 8 },
+             // Phân loại (v1.6): máy chủ tự điền từ mã vạch + tab "Danh mục"
+             phanloai: { khoang: 1, mahang: 3, tenhang: 4, namNhap: 9, thangNhap: 10, thangSX: 11, ngaySX: 12, caSX: 13 } },
   KIEMKE:  { name: "Kiểm kê",  key: 5, cols: { pl: 2, ma: 5, sl: 6, tg: 7, nguoi: 8 } },
   DOIKINH: { name: "Dời kính", key: 5, cols: { pl: 2, ma: 5, sl: 6, tg: 7, nguoi: 8 } },
   XUAT:    { name: "Xuất kho", key: 2, cols: { stt: 1, ma: 2, sl: 3, tg: 4 } },   // giữ nguyên mẫu, không có tên
 };
 const MAX_ROWS = 500;
+// Tab danh mục quy cách: cột A = Mã đầu mã vạch (6 số: loại kính + chiều dày 2 số + STT 3 số), E = Mã hàng, F = Tên hàng
+const CATALOG_TAB = "Danh mục";
+const TZ = "Asia/Ho_Chi_Minh";
+const NO_CATALOG = "Chưa có danh mục", BAD_CODE = "Mã sai cấu trúc";
 const KEEP_DAYS = 30;
 const TIME_FMT = "d/m/yyyy H:mm:ss";
 
@@ -214,6 +220,17 @@ function sheet_(req) {
       let mx = 0; sttVals.forEach(v => { const x = Number(v[0]); if (Number.isInteger(x) && x > mx) mx = x; });
       put(c.stt, rows.map((r, i) => mx + i + 1));
     }
+    if (tab.phanloai) {
+      const p = tab.phanloai, cat = catalog_(), info = rows.map(r => classify_(r, cat));
+      put(p.khoang, info.map(x => x.khoang), "@");
+      put(p.mahang, info.map(x => x.mahang), "@");
+      put(p.tenhang, info.map(x => x.tenhang), "@");
+      put(p.namNhap, info.map(x => x.namNhap), "@");
+      put(p.thangNhap, info.map(x => x.thangNhap), "@");
+      put(p.thangSX, info.map(x => x.thangSX), "@");
+      put(p.ngaySX, info.map(x => x.ngaySX), "@");
+      put(p.caSX, info.map(x => x.caSX));
+    }
     SpreadsheetApp.flush();
     props.setProperty(bk, String(Date.now()));
     prune_(props);
@@ -246,6 +263,46 @@ function clean_(v, max) {
   return String(v == null ? "" : v).replace(/[\u0000-\u001F\u007F-\u009F​-‏‪-‮⁦-⁩﻿]/g, "").trim().slice(0, max);
 }
 function safeText_(v) { return /^[=+\-@]/.test(v) ? "'" + v : v; }
+// ---------- Phân loại theo quy định mã sản phẩm ----------
+// Mã vạch 16 số (có thể thêm 1 chữ cái cuối, VD "B"): VD 1040400712263093
+//   1 | 04 | 040 | 07 | 12 | 26 | 3 | 093
+//   loại kính (1 trắng, 2 siêu trắng) | chiều dày | STT quy cách | ngày | tháng | năm SX | ca SX | kiện thứ
+function parseCode_(code) {
+  const m = /^([12])(\d{2})(\d{3})(\d{2})(\d{2})(\d{2})(\d)(\d{3})[A-Z]?$/.exec(String(code).replace(/^'/, ""));
+  if (!m) return null;
+  const dd = Number(m[4]), mm = Number(m[5]);
+  if (dd < 1 || dd > 31 || mm < 1 || mm > 12) return null;
+  return { key: m[1] + m[2] + m[3], dd: m[4], mm: m[5], yy: m[6], ca: Number(m[7]) };
+}
+function catalog_() {
+  const sh = SpreadsheetApp.openById(SHEET_ID).getSheetByName(CATALOG_TAB);
+  const map = {};
+  if (!sh || sh.getLastRow() < 2) return map;
+  sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues().forEach(v => {
+    const k = String(v[0]).trim();
+    if (/^[12]\d{5}$/.test(k) && !map[k]) map[k] = { ma: clean_(v[4], 30), ten: clean_(v[5], 120) };
+  });
+  return map;
+}
+function classify_(r, cat) {
+  const pl = String(r.pl || "").replace(/^'/, "");
+  const out = {
+    khoang: /^[A-Za-z]/.test(pl) ? pl.charAt(0).toUpperCase() : "",
+    namNhap: Utilities.formatDate(r.tg, TZ, "yyyy"),
+    thangNhap: Utilities.formatDate(r.tg, TZ, "MMyy"),
+    mahang: "", tenhang: "", thangSX: "", ngaySX: "", caSX: "",
+  };
+  const c = parseCode_(r.ma);
+  if (!c) { out.mahang = BAD_CODE; return out; }
+  const hit = cat[c.key];
+  out.mahang = hit ? hit.ma : NO_CATALOG;
+  out.tenhang = hit ? safeText_(hit.ten) : "";
+  out.thangSX = c.mm + c.yy;
+  out.ngaySX = c.dd + c.mm + c.yy;
+  out.caSX = c.ca;
+  return out;
+}
+
 function prune_(props) {
   const all = props.getProperties(), old = Date.now() - KEEP_DAYS * 86400000;
   Object.keys(all).forEach(k => { if (k.indexOf("b_") === 0 && Number(all[k]) < old) props.deleteProperty(k); });

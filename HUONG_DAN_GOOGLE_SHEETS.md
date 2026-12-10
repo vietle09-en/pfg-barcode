@@ -80,3 +80,23 @@ Có **2 công tắc phải đổi cùng lúc**:
 Sửa `Code.gs` xong phải **Triển khai → Quản lý → ✏︎ Chỉnh sửa → Phiên bản: Phiên bản mới → Triển khai** (giữ nguyên link /exec).
 Khi tắt: ai mở app cũng quét và gửi Google Sheets được, Người quét lấy theo Họ tên gõ trên máy. Tab "Người dùng" vẫn giữ nguyên, bật lại là dùng tiếp.
 Nếu app đã tắt mà máy chủ chưa triển khai lại, lúc gửi Sheets app sẽ báo "máy chủ vẫn đang bắt đăng nhập…".
+
+## Phân loại dữ liệu Nhập kho (v1.6)
+Khi nhận dữ liệu Nhập kho, máy chủ tự điền thêm các cột: **Khoang, Mã hàng, Tên hàng, Năm nhập, Tháng nhập, Tháng SX, Ngày SX, Ca SX**.
+
+Cách tách mã vạch (theo QUY CACH MA SP): `1 | 04 | 040 | 07 | 12 | 26 | 3 | 093` lần lượt là loại kính (1 trắng, 2 siêu trắng), chiều dày, STT quy cách, ngày, tháng, năm SX, ca SX, kiện thứ. Mã có thêm 1 chữ cái cuối (ví dụ `B`) vẫn đọc được.
+
+| Cột | Lấy từ | Ví dụ |
+|---|---|---|
+| Khoang | chữ cái đầu của Vị trí mới | C09/4 → C |
+| Mã hàng, Tên hàng | tab **Danh mục**, tra theo 6 số đầu mã vạch | 104040 → TD09BN, Kính trắng 4x3353x2134 BN |
+| Năm nhập, Tháng nhập | RecordTime, giờ Việt Nam | 2026, 1226 |
+| Tháng SX, Ngày SX, Ca SX | mã vạch | 1226, 071226, 3 |
+
+- Mã có cấu trúc đúng nhưng chưa có trong Danh mục: Mã hàng ghi **Chưa có danh mục** (ngày, ca SX vẫn được tách). Thêm quy cách đó vào tab Danh mục thì các lần quét sau sẽ ra đúng.
+- Mã sai cấu trúc (không đủ 16 số, ngày hoặc tháng vô lý): Mã hàng ghi **Mã sai cấu trúc**.
+- Giá trị được ghi cố định, nên sửa Danh mục sau này không làm đổi dữ liệu đã nhập.
+
+**Cài đặt (1 lần):**
+1. Mở Sheet PFG barcode_output, vào **Tệp → Nhập → Tải lên**, chọn file `Danh muc quy cach - nhap vao Google Sheet.xlsx`, rồi chọn **Chèn (các) trang tính mới**. Đổi tên tab thành đúng **Danh mục** nếu tên khác.
+2. Dán `apps-script/Code.gs` mới vào Apps Script, Lưu, rồi vào **Triển khai → Quản lý → ✏︎ → Phiên bản mới → Triển khai**.
