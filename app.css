@@ -37,6 +37,11 @@
   .btn:disabled{opacity:.5}
   label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
   input,select{width:100%;font-size:20px;padding:12px;border:1px solid #ccc;border-radius:12px;background:#fff}
+  /* Ô mật khẩu có nút Hiện/Ẩn (v1.7.2) */
+  .pw-wrap{position:relative}
+  .pw-wrap input{padding-right:84px}
+  .pw-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);min-width:64px;min-height:40px;border:0;border-radius:10px;
+          background:#e6f2f4;color:#0b6e7d;font-size:15px;font-weight:700;padding:8px 10px}
   .last b{font-size:20px;word-break:break-all}
   .muted{color:var(--muted);font-size:14px}
   .sync{font-size:14px;padding:8px 12px;border-radius:10px;background:#fff8;margin-bottom:12px}
