@@ -679,9 +679,9 @@ function renderLogin(){
 function lgMsg(t, bad){ $("lgMsg").textContent=t; $("lgMsg").classList.toggle("warnTxt", !!bad); if (bad) errBeep(); }
 function saveAuth(){ if (auth) store.set(K_AUTH, auth); else { try{ localStorage.removeItem(K_AUTH); }catch(e){} } }
 $("lgOk").onclick=async()=>{
-  const account=clean($("lgAcc").value, 40).toLowerCase(), pin=clean($("lgPin").value, 8);
+  const account=clean($("lgAcc").value, 40).toLowerCase(), pin=clean($("lgPin").value, 30);
   if (!/^[a-z0-9._-]{2,40}$/.test(account)){ lgMsg("Nhập tài khoản (chữ không dấu, không khoảng trắng)", true); return; }
-  if (!/^\d{4,8}$/.test(pin)){ lgMsg("Mã PIN gồm 4–8 chữ số", true); return; }
+  if (!/^\S{4,30}$/.test(pin)){ lgMsg("Mật khẩu 4–30 ký tự, không khoảng trắng", true); return; }
   $("lgOk").disabled=true; lgMsg("🔄 Đang đăng nhập…");
   const j=await postSheets({action:"login", account, pin});
   $("lgOk").disabled=false;

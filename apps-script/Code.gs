@@ -10,6 +10,7 @@ const SHEET_ID = "1atERS0Dg4I7QheLoM-1liw_WsBSabOsyTh1ndLXWLEI";
 // ---------- Quản lý tài khoản (v1.7) ----------
 // Tab "Người dùng": Tài khoản | Họ tên | Trạng thái | Mã PIN | Lần đăng nhập cuối | Ghi chú
 // - Chỉ tài khoản có Trạng thái = "Hoạt động" và có Mã PIN mới đăng nhập / gửi dữ liệu được.
+// - Mã PIN: 4–30 ký tự chữ/số, không khoảng trắng, PHÂN BIỆT hoa/thường (v1.7.1).
 // - Đăng nhập 1 lần dùng mãi. Admin đổi Mã PIN, đổi sang "Khoá" hoặc xoá dòng thì máy đó bị đăng xuất
 //   ở lần có mạng kế tiếp, và mọi lần gửi dữ liệu bị chặn ngay.
 // - Tên tài khoản không phân biệt chữ hoa/thường.
@@ -82,7 +83,7 @@ function doGet() { return out_({ ok: true, app: "PFG Barcode → Google Sheets" 
 // ---------- Đăng nhập ----------
 function login_(req) {
   const acc = normAcc_(req.account), pin = String(req.pin == null ? "" : req.pin).trim();
-  if (!acc || !/^\d{4,8}$/.test(pin)) return { ok: false, error: "nhập tài khoản và mã PIN (4–8 số)" };
+  if (!acc || !/^\S{4,30}$/.test(pin)) return { ok: false, error: "nhập tài khoản và mật khẩu (4–30 ký tự, không khoảng trắng)" };
   const cache = CacheService.getScriptCache(), fk = "pinfail_" + acc;
   const fails = Number(cache.get(fk) || 0);
   if (fails >= PIN_TRIES) return { ok: false, error: "sai PIN quá " + PIN_TRIES + " lần — thử lại sau " + PIN_LOCK_MIN + " phút hoặc báo quản lý" };

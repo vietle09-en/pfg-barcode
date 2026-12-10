@@ -28,7 +28,7 @@ Tab **Người dùng**: Tài khoản | Họ tên | Trạng thái | Mã PIN | L�
 
 | Việc | Cách làm |
 |---|---|
-| Thêm người | Thêm 1 dòng: Tài khoản (chữ không dấu, không khoảng trắng), Họ tên, Trạng thái **Hoạt động**, Mã PIN 4–8 số |
+| Thêm người | Thêm 1 dòng: Tài khoản (chữ không dấu, không khoảng trắng), Họ tên, Trạng thái **Hoạt động**, Mã PIN 4–30 ký tự chữ/số (phân biệt hoa/thường) |
 | Đổi PIN | Sửa ô Mã PIN. Máy người đó bị đăng xuất ở lần mở app có mạng kế tiếp, phải nhập PIN mới |
 | Tạm khoá | Đổi Trạng thái thành **Khoá** |
 | Xoá hẳn | Xoá dòng |
@@ -43,7 +43,7 @@ Tab **Người dùng**: Tài khoản | Họ tên | Trạng thái | Mã PIN | L�
 ## Người dùng đăng nhập thế nào
 1. Mở app, nhập **Tài khoản** và **Mã PIN** do quản lý cấp, bấm Đăng nhập.
 2. Đăng nhập 1 lần dùng mãi (cả khi mất mạng), cho đến khi quản lý đổi PIN, khoá hoặc xoá tài khoản.
-3. Sai PIN 5 lần thì tài khoản bị tạm khoá 15 phút.
+3. Sai PIN 5 lần thì tài khoản bị tạm khoá 15 phút. Mã PIN phân biệt chữ hoa/thường.
 4. Đăng xuất: **Cài đặt → Đăng xuất** (chỉ được khi đã gửi hết dữ liệu).
 
 ## Gửi dữ liệu
