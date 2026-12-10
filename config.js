@@ -13,6 +13,9 @@ window.PFG_CONFIG = {
   // Có link: BẮT BUỘC đăng nhập bằng email (quản lý ở tab "Người dùng") + nút chia sẻ có thêm Gửi Google Sheets.
   // Để trống: app chạy như v1.3 (không đăng nhập, chỉ gửi file).
   SHEETS_URL: "https://script.google.com/macros/s/AKfycbzKTpAGd4VceGFxBW30ahtOE8oR5KWsBhCkuEr6TfFKk23YIj7oXesD3VTz02Dl0XP3yA/exec",
+  // false = TẠM TẮT bắt đăng nhập bằng email (ai mở app cũng quét + gửi được). true = bắt đăng nhập.
+  // Phải khớp REQUIRE_LOGIN trong apps-script/Code.gs.
+  LOGIN: false,
 
   // Danh sách kho cho người quét chọn (để trống [] nếu không cần)
   KHO: ["Kho chính"],

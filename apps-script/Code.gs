@@ -11,6 +11,9 @@ const SHEET_ID = "1atERS0Dg4I7QheLoM-1liw_WsBSabOsyTh1ndLXWLEI";
 // Tab "Người dùng": Email | Họ tên | Trạng thái | Ghi chú | Lần đăng nhập cuối
 // Chỉ email có Trạng thái = "Hoạt động" mới đăng nhập / gửi dữ liệu được. Đổi sang "Khoá" là chặn ngay
 // (máy đang dùng bị đăng xuất ở lần có mạng kế tiếp).
+// false = TẠM TẮT bắt đăng nhập: nhận dữ liệu không cần phiên, Người quét lấy theo tên trên máy.
+// true = bắt đăng nhập (chỉ email Hoạt động mới gửi được). Phải khớp LOGIN trong config.js.
+const REQUIRE_LOGIN = false;
 const USER_TAB = "Người dùng";
 const ACTIVE = "Hoạt động", LOCKED = "Khoá";
 const SESSION_DAYS = 7;      // đăng nhập 1 lần dùng được 7 ngày, tự gia hạn mỗi lần mở app có mạng
@@ -160,7 +163,7 @@ function findUser_(email) {
 // ---------- Ghi dữ liệu quét ----------
 function sheet_(req) {
   const u = checkSession_(req.session);
-  if (u.error) return { ok: false, auth: true, error: u.error };
+  if (u.error && REQUIRE_LOGIN) return { ok: false, auth: true, error: u.error };
   const tab = TABS[req.loai];
   if (!tab) return { ok: false, error: "nghiệp vụ lạ" };
   const batch = String(req.batch || "");
@@ -168,7 +171,7 @@ function sheet_(req) {
   if (!Array.isArray(req.rows) || !req.rows.length) return { ok: false, error: "không có dòng" };
   if (req.rows.length > MAX_ROWS) return { ok: false, error: "quá " + MAX_ROWS + " dòng/lần" };
 
-  const nguoi = safeText_(u.name);
+  const acc = u.error ? "" : safeText_(u.name);   // có đăng nhập hợp lệ: tên theo tài khoản
   const rows = [];
   for (let i = 0; i < req.rows.length; i++) {
     const r = req.rows[i] || {};
@@ -176,7 +179,7 @@ function sheet_(req) {
     if (!ma) return { ok: false, error: "dòng " + (i + 1) + ": thiếu mã" };
     if (!isFinite(sl) || sl < 0 || sl > 1000000) return { ok: false, error: "dòng " + (i + 1) + ": số lượng lạ" };
     if (isNaN(tg.getTime())) return { ok: false, error: "dòng " + (i + 1) + ": thời gian lạ" };
-    rows.push({ ma: safeText_(ma), sl: sl, tg: tg, pl: safeText_(clean_(r.pl, 60)), nguoi: nguoi });
+    rows.push({ ma: safeText_(ma), sl: sl, tg: tg, pl: safeText_(clean_(r.pl, 60)), nguoi: acc || safeText_(clean_(r.nguoi, 50)) });
   }
 
   const lock = LockService.getScriptLock();
