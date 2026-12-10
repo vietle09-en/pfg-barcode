@@ -65,7 +65,10 @@
     <label>Tài khoản</label>
     <input id="lgAcc" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="40">
     <label class="s-mt14">Mật khẩu (Mã PIN)</label>
-    <input id="lgPin" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="30">
+    <div class="pw-wrap">
+      <input id="lgPin" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="30">
+      <button type="button" class="pw-eye" id="lgEye" aria-label="Hiện mật khẩu" aria-pressed="false">Hiện</button>
+    </div>
     <button class="btn pri s-mt14" id="lgOk">Đăng nhập</button>
     <p class="muted" id="lgMsg"></p>
   </div>
@@ -88,7 +91,7 @@
     <b id="dotNow">—</b>
     <button class="btn s-mt14" id="btnNewDot">Mở đợt kiểm kê mới (quản lý)</button>
   </div>
-  <p class="muted s-center">PFG Barcode PWA v1.7.1</p>
+  <p class="muted s-center">PFG Barcode PWA v1.7.2</p>
 </section>
 
 <!-- BẢNG NHẬP SỐ LƯỢNG -->

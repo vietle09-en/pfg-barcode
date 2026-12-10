@@ -687,10 +687,18 @@ $("lgOk").onclick=async()=>{
   $("lgOk").disabled=false;
   if (!j || j.ok!==true || typeof j.session!=="string"){ lgMsg("Không đăng nhập được: "+(clean(j&&j.error,90)||"lỗi"), true); return; }
   setAuth(j);
-  $("lgPin").value=""; lgMsg("");
+  $("lgPin").value=""; setPinVisible(false); lgMsg("");
   show("home"); toast(`Xin chào ${settings.name}`);
 };
 $("lgPin").addEventListener("keydown", e=>{ if (e.key==="Enter") $("lgOk").click(); });
+// Nút Hiện/Ẩn mật khẩu (v1.7.2)
+function setPinVisible(on){
+  $("lgPin").type = on ? "text" : "password";
+  $("lgEye").textContent = on ? "Ẩn" : "Hiện";
+  $("lgEye").setAttribute("aria-pressed", on ? "true" : "false");
+  $("lgEye").setAttribute("aria-label", on ? "Ẩn mật khẩu" : "Hiện mật khẩu");
+}
+$("lgEye").onclick=()=>{ setPinVisible($("lgPin").type==="password"); $("lgPin").focus(); };
 function setAuth(j){
   auth={account:clean(j.account,40), name:clean(j.name,LIM.name)||clean(j.account,40), session:j.session, exp:Number(j.exp)||0};
   saveAuth(); settings.name=auth.name; store.set(K_SET, settings);
