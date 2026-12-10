@@ -36,6 +36,7 @@ Tab **Người dùng**: Tài khoản | Họ tên | Trạng thái | Mã PIN | L�
 
 - Khoá, xoá hoặc đổi PIN thì mọi lần gửi dữ liệu của phiên cũ bị chặn ngay.
 - **Người quét** ghi trên Sheet lấy theo Họ tên của tài khoản, người quét không tự gõ được.
+- **Lần đăng nhập cuối**: máy chủ ghi khi đăng nhập và mỗi lần người dùng mở app có mạng (biết ai còn dùng).
 - Tài khoản không phân biệt chữ hoa/thường (Camht = camht).
 - Cột Mã PIN để định dạng **Văn bản thuần tuý** để giữ số 0 đầu (0557). Nếu thêm dòng mà PIN mất số 0, gõ dấu `'` trước PIN.
 - Chỉ ai có quyền **sửa** file Sheet mới quản lý được tài khoản, và ai **xem** được file thì thấy được PIN. Hãy giới hạn quyền xem/sửa Sheet.
