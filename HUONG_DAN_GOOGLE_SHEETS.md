@@ -28,7 +28,7 @@ Tab **Người dùng**: Tài khoản | Họ tên | Trạng thái | Mã PIN | L�
 
 | Việc | Cách làm |
 |---|---|
-| Thêm người | Thêm 1 dòng: Tài khoản (chữ không dấu, không khoảng trắng), Họ tên, Trạng thái **Hoạt động**, Mã PIN 4–8 số |
+| Thêm người | Thêm 1 dòng: Tài khoản (chữ không dấu, không khoảng trắng), Họ tên, Trạng thái **Hoạt động**, Mã PIN 4–30 ký tự chữ/số (phân biệt hoa/thường) |
 | Đổi PIN | Sửa ô Mã PIN. Máy người đó bị đăng xuất ở lần mở app có mạng kế tiếp, phải nhập PIN mới |
 | Tạm khoá | Đổi Trạng thái thành **Khoá** |
 | Xoá hẳn | Xoá dòng |
@@ -36,6 +36,7 @@ Tab **Người dùng**: Tài khoản | Họ tên | Trạng thái | Mã PIN | L�
 
 - Khoá, xoá hoặc đổi PIN thì mọi lần gửi dữ liệu của phiên cũ bị chặn ngay.
 - **Người quét** ghi trên Sheet lấy theo Họ tên của tài khoản, người quét không tự gõ được.
+- **Lần đăng nhập cuối**: máy chủ ghi khi đăng nhập và mỗi lần người dùng mở app có mạng (biết ai còn dùng).
 - Tài khoản không phân biệt chữ hoa/thường (Camht = camht).
 - Cột Mã PIN để định dạng **Văn bản thuần tuý** để giữ số 0 đầu (0557). Nếu thêm dòng mà PIN mất số 0, gõ dấu `'` trước PIN.
 - Chỉ ai có quyền **sửa** file Sheet mới quản lý được tài khoản, và ai **xem** được file thì thấy được PIN. Hãy giới hạn quyền xem/sửa Sheet.
@@ -43,7 +44,7 @@ Tab **Người dùng**: Tài khoản | Họ tên | Trạng thái | Mã PIN | L�
 ## Người dùng đăng nhập thế nào
 1. Mở app, nhập **Tài khoản** và **Mã PIN** do quản lý cấp, bấm Đăng nhập.
 2. Đăng nhập 1 lần dùng mãi (cả khi mất mạng), cho đến khi quản lý đổi PIN, khoá hoặc xoá tài khoản.
-3. Sai PIN 5 lần thì tài khoản bị tạm khoá 15 phút.
+3. Sai PIN 5 lần thì tài khoản bị tạm khoá 15 phút. Mã PIN phân biệt chữ hoa/thường.
 4. Đăng xuất: **Cài đặt → Đăng xuất** (chỉ được khi đã gửi hết dữ liệu).
 
 ## Gửi dữ liệu

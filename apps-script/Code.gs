@@ -9,7 +9,9 @@ const SHEET_ID = "1atERS0Dg4I7QheLoM-1liw_WsBSabOsyTh1ndLXWLEI";
 
 // ---------- Quản lý tài khoản (v1.7) ----------
 // Tab "Người dùng": Tài khoản | Họ tên | Trạng thái | Mã PIN | Lần đăng nhập cuối | Ghi chú
+// - "Lần đăng nhập cuối": ghi khi đăng nhập và mỗi lần mở app có mạng (v1.7.1).
 // - Chỉ tài khoản có Trạng thái = "Hoạt động" và có Mã PIN mới đăng nhập / gửi dữ liệu được.
+// - Mã PIN: 4–30 ký tự chữ/số, không khoảng trắng, PHÂN BIỆT hoa/thường (v1.7.1).
 // - Đăng nhập 1 lần dùng mãi. Admin đổi Mã PIN, đổi sang "Khoá" hoặc xoá dòng thì máy đó bị đăng xuất
 //   ở lần có mạng kế tiếp, và mọi lần gửi dữ liệu bị chặn ngay.
 // - Tên tài khoản không phân biệt chữ hoa/thường.
@@ -82,7 +84,7 @@ function doGet() { return out_({ ok: true, app: "PFG Barcode → Google Sheets" 
 // ---------- Đăng nhập ----------
 function login_(req) {
   const acc = normAcc_(req.account), pin = String(req.pin == null ? "" : req.pin).trim();
-  if (!acc || !/^\d{4,8}$/.test(pin)) return { ok: false, error: "nhập tài khoản và mã PIN (4–8 số)" };
+  if (!acc || !/^\S{4,30}$/.test(pin)) return { ok: false, error: "nhập tài khoản và mật khẩu (4–30 ký tự, không khoảng trắng)" };
   const cache = CacheService.getScriptCache(), fk = "pinfail_" + acc;
   const fails = Number(cache.get(fk) || 0);
   if (fails >= PIN_TRIES) return { ok: false, error: "sai PIN quá " + PIN_TRIES + " lần — thử lại sau " + PIN_LOCK_MIN + " phút hoặc báo quản lý" };
@@ -96,7 +98,7 @@ function login_(req) {
     return { ok: false, error: left > 0 ? "mã PIN không đúng (còn " + left + " lần)" : "sai PIN quá " + PIN_TRIES + " lần — thử lại sau " + PIN_LOCK_MIN + " phút" };
   }
   cache.remove(fk);
-  u.sheet.getRange(u.row, UCOL.last).setValue(new Date());
+  touch_(u);
   return session_(u);
 }
 
@@ -104,8 +106,11 @@ function login_(req) {
 function me_(req) {
   const u = checkSession_(req.session);
   if (u.error) return { ok: false, auth: true, error: u.error };
+  touch_(u);   // đăng nhập 1 lần dùng mãi -> ghi lại mỗi lần mở app có mạng để admin biết ai còn dùng
   return session_(u);
 }
+// Ghi "Lần đăng nhập cuối" (giờ máy chủ). Lỗi ghi không được làm hỏng đăng nhập.
+function touch_(u) { try { u.sheet.getRange(u.row, UCOL.last).setValue(new Date()); } catch (err) {} }
 
 // Phiên = tài khoản + dấu của PIN hiện tại (ký HMAC). Admin đổi PIN là phiên cũ hết hiệu lực.
 function pinTag_(u) { return sign_("tag|" + u.acc + "|" + u.pin).slice(0, 16); }
