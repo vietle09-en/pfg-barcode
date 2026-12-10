@@ -81,8 +81,15 @@ Sửa `Code.gs` xong phải **Triển khai → Quản lý → ✏︎ Chỉnh s�
 Khi tắt: ai mở app cũng quét và gửi Google Sheets được, Người quét lấy theo Họ tên gõ trên máy. Tab "Người dùng" vẫn giữ nguyên, bật lại là dùng tiếp.
 Nếu app đã tắt mà máy chủ chưa triển khai lại, lúc gửi Sheets app sẽ báo "máy chủ vẫn đang bắt đăng nhập…".
 
-## Phân loại dữ liệu Nhập kho (v1.6)
-Khi nhận dữ liệu Nhập kho, máy chủ tự điền thêm các cột: **Khoang, Mã hàng, Tên hàng, Năm nhập, Tháng nhập, Tháng SX, Ngày SX, Ca SX**.
+## Phân loại dữ liệu (v1.6)
+Máy chủ tự điền thêm các cột phân loại theo đúng mẫu từng tab:
+
+| Tab | Cột máy chủ tự điền |
+|---|---|
+| Nhập kho | Khoang, Mã hàng, Tên hàng, Năm nhập, Tháng nhập, Tháng SX, Ngày SX, Ca SX |
+| Kiểm kê | Khoang, Mã hàng, Tên hàng (cột Ghi chú để trống cho thủ kho) |
+| Dời kính | Khoang, Mã hàng, Tên hàng |
+| Xuất kho | Không phân loại; giữ đúng mẫu 6 cột, RecordTime dạng d/m/yyyy hh:mm:ss |
 
 Cách tách mã vạch (theo QUY CACH MA SP): `1 | 04 | 040 | 07 | 12 | 26 | 3 | 093` lần lượt là loại kính (1 trắng, 2 siêu trắng), chiều dày, STT quy cách, ngày, tháng, năm SX, ca SX, kiện thứ. Mã có thêm 1 chữ cái cuối (ví dụ `B`) vẫn đọc được.
 

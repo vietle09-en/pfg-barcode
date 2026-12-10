@@ -1,5 +1,5 @@
 // =====================================================================
-//  PFG Barcode → Google Sheets "PFG barcode_output"   (v1.6: phân loại Nhập kho)
+//  PFG Barcode → Google Sheets "PFG barcode_output"   (v1.6: phân loại Nhập kho, Kiểm kê, Dời kính)
 //  Dán file này vào Apps Script (Tiện ích mở rộng → Apps Script), chạy hàm caiDat() 1 lần,
 //  rồi triển khai Web App. Xem HUONG_DAN_GOOGLE_SHEETS.md.
 // =====================================================================
@@ -29,8 +29,11 @@ const TABS = {
   NHAP:    { name: "Nhập kho", key: 5, cols: { pl: 2, ma: 5, sl: 6, tg: 7, nguoi: 8 },
              // Phân loại (v1.6): máy chủ tự điền từ mã vạch + tab "Danh mục"
              phanloai: { khoang: 1, mahang: 3, tenhang: 4, namNhap: 9, thangNhap: 10, thangSX: 11, ngaySX: 12, caSX: 13 } },
-  KIEMKE:  { name: "Kiểm kê",  key: 5, cols: { pl: 2, ma: 5, sl: 6, tg: 7, nguoi: 8 } },
-  DOIKINH: { name: "Dời kính", key: 5, cols: { pl: 2, ma: 5, sl: 6, tg: 7, nguoi: 8 } },
+  // Kiểm kê: cột I Ghi chú để trống cho thủ kho điền
+  KIEMKE:  { name: "Kiểm kê",  key: 5, cols: { pl: 2, ma: 5, sl: 6, tg: 7, nguoi: 8 },
+             phanloai: { khoang: 1, mahang: 3, tenhang: 4 } },
+  DOIKINH: { name: "Dời kính", key: 5, cols: { pl: 2, ma: 5, sl: 6, tg: 7, nguoi: 8 },
+             phanloai: { khoang: 1, mahang: 3, tenhang: 4 } },
   XUAT:    { name: "Xuất kho", key: 2, cols: { stt: 1, ma: 2, sl: 3, tg: 4 }, timeFmt: "d/m/yyyy hh:mm:ss" },   // giữ nguyên mẫu: không có tên, giờ 2 chữ số như mẫu
 };
 const MAX_ROWS = 500;
@@ -222,14 +225,8 @@ function sheet_(req) {
     }
     if (tab.phanloai) {
       const p = tab.phanloai, cat = catalog_(), info = rows.map(r => classify_(r, cat));
-      put(p.khoang, info.map(x => x.khoang), "@");
-      put(p.mahang, info.map(x => x.mahang), "@");
-      put(p.tenhang, info.map(x => x.tenhang), "@");
-      put(p.namNhap, info.map(x => x.namNhap), "@");
-      put(p.thangNhap, info.map(x => x.thangNhap), "@");
-      put(p.thangSX, info.map(x => x.thangSX), "@");
-      put(p.ngaySX, info.map(x => x.ngaySX), "@");
-      put(p.caSX, info.map(x => x.caSX));
+      // Mỗi tab chỉ ghi các cột phân loại có trong mẫu của nó (Ca SX là số, còn lại dạng chữ giữ số 0 đầu)
+      Object.keys(p).forEach(k => put(p[k], info.map(x => x[k]), k === "caSX" ? null : "@"));
     }
     SpreadsheetApp.flush();
     props.setProperty(bk, String(Date.now()));
