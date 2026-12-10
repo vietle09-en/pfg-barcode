@@ -17,11 +17,11 @@ const API_PROBLEM = !CFG.API_URL ? "" : !API_OK ? "API_URL không hợp lệ" : 
 const SHEETS_OK = typeof CFG.SHEETS_URL==="string" && (/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(CFG.SHEETS_URL) || (IS_DEV && CFG.SHEETS_URL.startsWith(location.origin+"/")));
 const SHEETS_URL = SHEETS_OK ? CFG.SHEETS_URL : "";
 const SHEETS_PROBLEM = !CFG.SHEETS_URL ? "" : !SHEETS_OK ? "SHEETS_URL không hợp lệ" : "";
-// Đăng nhập bằng email (v1.5, Cụ chốt 09/12/2026): bật khi có SHEETS_URL. Quản lý tài khoản ở tab "Người dùng".
+// Đăng nhập Tài khoản + PIN (v1.7): bật khi có SHEETS_URL và LOGIN !== false. Quản lý ở tab "Người dùng".
 // Lưu ý: app là trang tĩnh nên chặn trên máy chỉ là lớp ngoài; chặn thật nằm ở máy chủ (mọi lần gửi đều kiểm tra phiên).
 // LOGIN:false trong config.js = TẠM TẮT bắt đăng nhập (vẫn gửi Google Sheets được). Bật lại: LOGIN:true.
 const AUTH_ON = !!SHEETS_URL && CFG.LOGIN !== false;
-const K_AUTH = "pfg_auth_v1";
+const K_AUTH = "pfg_auth_v2";   // v2: tài khoản + PIN (phiên email v1 bỏ)
 
 // ---------- Làm sạch dữ liệu nhập ----------
 // Bỏ ký tự điều khiển & ký tự đảo chiều chữ (dùng để giả mạo hiển thị), cắt độ dài tối đa
@@ -47,7 +47,7 @@ if (!settings || typeof settings!=="object") settings = {name:"", kho:(CFG.KHO||
 // Không còn chọn kho trong Cài đặt: luôn dùng kho mặc định trong config.js (cột Kho trong Excel giữ nguyên)
 if (!settings.kho) settings.kho = (CFG.KHO||[])[0]||"";
 let auth = store.get(K_AUTH, null);
-if (!auth || typeof auth!=="object" || typeof auth.session!=="string" || typeof auth.email!=="string" || typeof auth.exp!=="number") auth = null;
+if (!auth || typeof auth!=="object" || typeof auth.session!=="string" || typeof auth.account!=="string" || typeof auth.exp!=="number") auth = null;
 const authValid = () => !!auth && auth.exp > Date.now();
 const needLogin = () => AUTH_ON && !authValid();
 // Tên người quét lấy theo tài khoản (tab "Người dùng"), không tự gõ
@@ -206,7 +206,7 @@ function renderSettings(){
   $("setName").value = settings.name;
   // Có đăng nhập: họ tên theo tài khoản (quản lý sửa trên Sheet), không sửa trên máy
   $("setName").readOnly = AUTH_ON; $("btnSave").hidden = AUTH_ON; $("userCard").hidden = !AUTH_ON;
-  $("setUser").textContent = auth ? auth.email : "";
+  $("setUser").textContent = auth ? auth.account : "";
   $("dotCard").hidden = !API_URL; $("dotNow").textContent = settings.dot || "(chưa nhận từ máy chủ)";
   $("setApi").textContent = SHEETS_URL ? "Nút chia sẻ ở màn Danh sách: chọn gửi file (Zalo…) hoặc gửi lên Google Sheets."
     : SHEETS_PROBLEM ? `⚠︎ Chưa gửi được Google Sheets: ${SHEETS_PROBLEM}. Hiện chỉ gửi file qua nút chia sẻ.`
@@ -669,40 +669,30 @@ async function showServerDup(dups, removed){
   if (yes && can) openUnlock(r.loai, r.ma);
 }
 
-// ---------- Đăng nhập bằng email (v1.5) ----------
-// Bước 1: nhập email -> máy chủ gửi mã 6 số vào email (chỉ email có trong tab "Người dùng", Trạng thái "Hoạt động").
-// Bước 2: nhập mã -> nhận phiên đăng nhập 7 ngày, tự gia hạn mỗi lần mở app có mạng.
-let lgWaitT=null;
+// ---------- Đăng nhập bằng Tài khoản + mã PIN (v1.7, Cụ chốt 10/12/2026) ----------
+// Admin đặt tài khoản + PIN ở tab "Người dùng". Đăng nhập 1 lần dùng mãi; admin đổi PIN / Khoá / xoá
+// thì máy bị đăng xuất ở lần mở app có mạng kế tiếp (checkMe). Tài khoản không phân biệt hoa/thường.
 function renderLogin(){
-  if (!$("lgEmail").value && auth && auth.email) $("lgEmail").value = auth.email;
-  $("lgMsg").textContent = navigator.onLine ? ($("lgMsg").textContent || "Nhập email đã được quản lý cấp quyền.") : "⚠︎ Cần có mạng để đăng nhập.";
+  if (!$("lgAcc").value && auth && auth.account) $("lgAcc").value = auth.account;
+  $("lgMsg").textContent = navigator.onLine ? ($("lgMsg").textContent || "Nhập tài khoản và mã PIN do quản lý cấp.") : "⚠︎ Cần có mạng để đăng nhập.";
 }
 function lgMsg(t, bad){ $("lgMsg").textContent=t; $("lgMsg").classList.toggle("warnTxt", !!bad); if (bad) errBeep(); }
 function saveAuth(){ if (auth) store.set(K_AUTH, auth); else { try{ localStorage.removeItem(K_AUTH); }catch(e){} } }
-$("lgSend").onclick=async()=>{
-  const email=clean($("lgEmail").value, 100).toLowerCase();
-  if (!/^[^\s@|]+@[^\s@|]+\.[^\s@|]+$/.test(email)){ lgMsg("Email không hợp lệ", true); return; }
-  $("lgSend").disabled=true; lgMsg("🔄 Đang gửi mã…");
-  const j=await postSheets({action:"otp", email});
-  if (!j || j.ok!==true){ $("lgSend").disabled=false; lgMsg("Không gửi được mã: "+(clean(j&&j.error,80)||"lỗi"), true); return; }
-  $("lgStep2").hidden=false; $("lgCode").value=""; $("lgCode").focus();
-  lgMsg(`Đã gửi mã tới ${email}. Mã có hiệu lực 10 phút (xem cả mục Thư rác).`);
-  let s=60; $("lgSend").textContent=`Gửi lại mã (${s}s)`; clearInterval(lgWaitT);
-  lgWaitT=setInterval(()=>{ s--; if (s<=0){ clearInterval(lgWaitT); $("lgSend").disabled=false; $("lgSend").textContent="Gửi lại mã"; } else $("lgSend").textContent=`Gửi lại mã (${s}s)`; }, 1000);
-};
 $("lgOk").onclick=async()=>{
-  const email=clean($("lgEmail").value, 100).toLowerCase(), code=clean($("lgCode").value, 6);
-  if (!/^\d{6}$/.test(code)){ lgMsg("Nhập đủ 6 số trong email", true); return; }
+  const account=clean($("lgAcc").value, 40).toLowerCase(), pin=clean($("lgPin").value, 8);
+  if (!/^[a-z0-9._-]{2,40}$/.test(account)){ lgMsg("Nhập tài khoản (chữ không dấu, không khoảng trắng)", true); return; }
+  if (!/^\d{4,8}$/.test(pin)){ lgMsg("Mã PIN gồm 4–8 chữ số", true); return; }
   $("lgOk").disabled=true; lgMsg("🔄 Đang đăng nhập…");
-  const j=await postSheets({action:"login", email, code});
+  const j=await postSheets({action:"login", account, pin});
   $("lgOk").disabled=false;
-  if (!j || j.ok!==true || typeof j.session!=="string"){ lgMsg("Không đăng nhập được: "+(clean(j&&j.error,80)||"lỗi"), true); return; }
+  if (!j || j.ok!==true || typeof j.session!=="string"){ lgMsg("Không đăng nhập được: "+(clean(j&&j.error,90)||"lỗi"), true); return; }
   setAuth(j);
-  $("lgStep2").hidden=true; $("lgCode").value=""; lgMsg("");
+  $("lgPin").value=""; lgMsg("");
   show("home"); toast(`Xin chào ${settings.name}`);
 };
+$("lgPin").addEventListener("keydown", e=>{ if (e.key==="Enter") $("lgOk").click(); });
 function setAuth(j){
-  auth={email:clean(j.email,100), name:clean(j.name,LIM.name)||clean(j.email,100), session:j.session, exp:Number(j.exp)||0};
+  auth={account:clean(j.account,40), name:clean(j.name,LIM.name)||clean(j.account,40), session:j.session, exp:Number(j.exp)||0};
   saveAuth(); settings.name=auth.name; store.set(K_SET, settings);
 }
 function forceLogout(why){
@@ -722,7 +712,7 @@ async function checkMe(){
 $("btnLogout").onclick=async()=>{
   const unsent=records.filter(r=>!r.sent).length;
   if (unsent){ await ask("Chưa đăng xuất được", `Còn ${unsent} dòng chưa gửi. Gửi hết (nút chia sẻ ở màn Danh sách) rồi mới đăng xuất.`, {yes:null}); return; }
-  if (!await ask("Đăng xuất?", "Lần sau phải nhập lại mã gửi qua email.", {yes:"Đăng xuất", no:"Huỷ"})) return;
+  if (!await ask("Đăng xuất?", "Lần sau phải nhập lại tài khoản và mã PIN.", {yes:"Đăng xuất", no:"Huỷ"})) return;
   auth=null; saveAuth(); lgMsg(""); show("login");
 };
 

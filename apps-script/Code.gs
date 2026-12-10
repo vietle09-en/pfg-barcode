@@ -1,5 +1,5 @@
 // =====================================================================
-//  PFG Barcode → Google Sheets "PFG barcode_output"   (v1.6: phân loại Nhập kho, Kiểm kê, Dời kính)
+//  PFG Barcode → Google Sheets "PFG barcode_output"   (v1.7: đăng nhập Tài khoản + mã PIN)
 //  Dán file này vào Apps Script (Tiện ích mở rộng → Apps Script), chạy hàm caiDat() 1 lần,
 //  rồi triển khai Web App. Xem HUONG_DAN_GOOGLE_SHEETS.md.
 // =====================================================================
@@ -7,19 +7,20 @@
 // ID file Google Sheet nhận dữ liệu (lấy từ link .../spreadsheets/d/<ID>/edit)
 const SHEET_ID = "1atERS0Dg4I7QheLoM-1liw_WsBSabOsyTh1ndLXWLEI";
 
-// ---------- Quản lý tài khoản ----------
-// Tab "Người dùng": Email | Họ tên | Trạng thái | Ghi chú | Lần đăng nhập cuối
-// Chỉ email có Trạng thái = "Hoạt động" mới đăng nhập / gửi dữ liệu được. Đổi sang "Khoá" là chặn ngay
-// (máy đang dùng bị đăng xuất ở lần có mạng kế tiếp).
-// false = TẠM TẮT bắt đăng nhập: nhận dữ liệu không cần phiên, Người quét lấy theo tên trên máy.
-// true = bắt đăng nhập (chỉ email Hoạt động mới gửi được). Phải khớp LOGIN trong config.js.
-const REQUIRE_LOGIN = false;
+// ---------- Quản lý tài khoản (v1.7) ----------
+// Tab "Người dùng": Tài khoản | Họ tên | Trạng thái | Mã PIN | Lần đăng nhập cuối | Ghi chú
+// - Chỉ tài khoản có Trạng thái = "Hoạt động" và có Mã PIN mới đăng nhập / gửi dữ liệu được.
+// - Đăng nhập 1 lần dùng mãi. Admin đổi Mã PIN, đổi sang "Khoá" hoặc xoá dòng thì máy đó bị đăng xuất
+//   ở lần có mạng kế tiếp, và mọi lần gửi dữ liệu bị chặn ngay.
+// - Tên tài khoản không phân biệt chữ hoa/thường.
+// true = bắt đăng nhập. false = TẠM TẮT (nhận dữ liệu không cần đăng nhập). Phải khớp LOGIN trong config.js.
+const REQUIRE_LOGIN = true;
 const USER_TAB = "Người dùng";
+const UCOL = { acc: 1, name: 2, status: 3, pin: 4, last: 5, note: 6 };
 const ACTIVE = "Hoạt động", LOCKED = "Khoá";
-const SESSION_DAYS = 7;      // đăng nhập 1 lần dùng được 7 ngày, tự gia hạn mỗi lần mở app có mạng
-const OTP_MINUTES = 10;      // mã email có hiệu lực 10 phút
-const OTP_TRIES = 5;         // nhập sai 5 lần thì huỷ mã
-const OTP_PER_HOUR = 5;      // mỗi email tối đa 5 mã / giờ
+const PIN_TRIES = 5;         // sai PIN 5 lần thì tạm khoá tài khoản 15 phút
+const PIN_LOCK_MIN = 15;
+const NEVER = 4102444800000; // phiên không hết hạn theo thời gian (01/01/2100)
 
 // ---------- Dữ liệu quét ----------
 // App CHỈ ghi vào các cột "Dữ liệu quét". Các cột khác (Khoang, Mã hàng, Tên hàng, Năm/Tháng nhập,
@@ -53,14 +54,13 @@ function caiDat() {
   let sh = ss.getSheetByName(USER_TAB);
   if (!sh) {
     sh = ss.insertSheet(USER_TAB);
-    sh.getRange(1, 1, 1, 5).setValues([["Email", "Họ tên", "Trạng thái", "Ghi chú", "Lần đăng nhập cuối"]]).setFontWeight("bold");
+    sh.getRange(1, 1, 1, 6).setValues([["Tài khoản", "Họ tên", "Trạng thái", "Mã PIN", "Lần đăng nhập cuối", "Ghi chú"]]).setFontWeight("bold");
     sh.setFrozenRows(1);
-    sh.setColumnWidth(1, 260); sh.setColumnWidth(2, 180); sh.setColumnWidth(5, 160);
   }
-  const rule = SpreadsheetApp.newDataValidation().requireValueInList([ACTIVE, LOCKED], true).build();
-  sh.getRange(2, 3, Math.max(sh.getMaxRows() - 1, 1), 1).setDataValidation(rule);
-  sh.getRange(2, 5, Math.max(sh.getMaxRows() - 1, 1), 1).setNumberFormat(TIME_FMT);
-  MailApp.getRemainingDailyQuota();   // để Google hỏi cấp quyền gửi email ngay lúc cài đặt
+  const n = Math.max(sh.getMaxRows() - 1, 1);
+  sh.getRange(2, UCOL.status, n, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList([ACTIVE, LOCKED], true).build());
+  sh.getRange(2, UCOL.pin, n, 1).setNumberFormat("@");          // giữ số 0 đầu của PIN
+  sh.getRange(2, UCOL.last, n, 1).setNumberFormat(TIME_FMT);
 }
 
 function doPost(e) {
@@ -68,7 +68,6 @@ function doPost(e) {
   try { req = JSON.parse(e && e.postData && e.postData.contents); } catch (err) { return out_({ ok: false, error: "dữ liệu lỗi" }); }
   if (!req || typeof req !== "object") return out_({ ok: false, error: "dữ liệu lỗi" });
   try {
-    if (req.action === "otp") return out_(otp_(req));
     if (req.action === "login") return out_(login_(req));
     if (req.action === "me") return out_(me_(req));
     if (req.action === "sheet") return out_(sheet_(req));
@@ -81,65 +80,39 @@ function doPost(e) {
 function doGet() { return out_({ ok: true, app: "PFG Barcode → Google Sheets" }); }
 
 // ---------- Đăng nhập ----------
-function otp_(req) {
-  const email = normEmail_(req.email);
-  if (!email) return { ok: false, error: "email không hợp lệ" };
-  const u = findUser_(email);
-  if (!u) return { ok: false, error: "email chưa được cấp quyền — báo quản lý" };
-  if (!u.active) return { ok: false, error: "tài khoản đang bị khoá — báo quản lý" };
-  const cache = CacheService.getScriptCache();
-  if (cache.get("otpwait_" + email)) return { ok: false, error: "vừa gửi mã, chờ 1 phút rồi gửi lại" };
-  const n = Number(cache.get("otpn_" + email) || 0);
-  if (n >= OTP_PER_HOUR) return { ok: false, error: "gửi mã quá nhiều lần, thử lại sau 1 giờ" };
-  if (MailApp.getRemainingDailyQuota() < 1) return { ok: false, error: "hết lượt gửi email hôm nay — báo quản lý" };
-
-  const code = String(parseInt(Utilities.getUuid().replace(/-/g, "").slice(0, 12), 16) % 1000000).padStart(6, "0");
-  cache.put("otp_" + email, JSON.stringify({ h: sign_("otp|" + email + "|" + code), n: 0, exp: Date.now() + OTP_MINUTES * 60000 }), OTP_MINUTES * 60);
-  cache.put("otpwait_" + email, "1", 60);
-  cache.put("otpn_" + email, String(n + 1), 3600);
-  MailApp.sendEmail({
-    to: email,
-    subject: "Mã đăng nhập PFG Barcode: " + code,
-    body: "Mã đăng nhập PFG Barcode của bạn: " + code + "\n\nMã có hiệu lực " + OTP_MINUTES + " phút. Không đưa mã này cho người khác.\nNếu bạn không yêu cầu mã, hãy bỏ qua email này.",
-  });
-  return { ok: true };
-}
-
 function login_(req) {
-  const email = normEmail_(req.email), code = String(req.code || "").trim();
-  if (!email || !/^\d{6}$/.test(code)) return { ok: false, error: "email hoặc mã không hợp lệ" };
-  const cache = CacheService.getScriptCache(), key = "otp_" + email;
-  const lock = LockService.getScriptLock();
-  if (!lock.tryLock(10000)) return { ok: false, error: "máy chủ bận, thử lại" };
-  try {
-    let st = null; try { st = JSON.parse(cache.get(key)); } catch (err) {}
-    if (!st || !st.exp || st.exp < Date.now()) return { ok: false, error: "mã đã hết hạn — bấm Gửi lại mã" };
-    if (!same_(st.h, sign_("otp|" + email + "|" + code))) {
-      st.n = (st.n || 0) + 1;
-      if (st.n >= OTP_TRIES) { cache.remove(key); return { ok: false, error: "nhập sai quá " + OTP_TRIES + " lần — bấm Gửi lại mã" }; }
-      cache.put(key, JSON.stringify(st), Math.max(1, Math.ceil((st.exp - Date.now()) / 1000)));
-      return { ok: false, error: "mã không đúng (còn " + (OTP_TRIES - st.n) + " lần)" };
-    }
-    cache.remove(key);
-  } finally { lock.releaseLock(); }
-  const u = findUser_(email);
-  if (!u || !u.active) return { ok: false, auth: true, error: "tài khoản không còn quyền — báo quản lý" };
-  u.sheet.getRange(u.row, 5).setValue(new Date());
+  const acc = normAcc_(req.account), pin = String(req.pin == null ? "" : req.pin).trim();
+  if (!acc || !/^\d{4,8}$/.test(pin)) return { ok: false, error: "nhập tài khoản và mã PIN (4–8 số)" };
+  const cache = CacheService.getScriptCache(), fk = "pinfail_" + acc;
+  const fails = Number(cache.get(fk) || 0);
+  if (fails >= PIN_TRIES) return { ok: false, error: "sai PIN quá " + PIN_TRIES + " lần — thử lại sau " + PIN_LOCK_MIN + " phút hoặc báo quản lý" };
+  const u = findUser_(acc);
+  if (!u) return { ok: false, error: "tài khoản không có trong danh sách — báo quản lý" };
+  if (!u.active) return { ok: false, error: "tài khoản đang bị khoá — báo quản lý" };
+  if (!u.pin) return { ok: false, error: "tài khoản chưa có mã PIN — báo quản lý" };
+  if (!same_(sign_("pin|" + pin), sign_("pin|" + u.pin))) {
+    cache.put(fk, String(fails + 1), PIN_LOCK_MIN * 60);
+    const left = PIN_TRIES - fails - 1;
+    return { ok: false, error: left > 0 ? "mã PIN không đúng (còn " + left + " lần)" : "sai PIN quá " + PIN_TRIES + " lần — thử lại sau " + PIN_LOCK_MIN + " phút" };
+  }
+  cache.remove(fk);
+  u.sheet.getRange(u.row, UCOL.last).setValue(new Date());
   return session_(u);
 }
 
-// Mở app có mạng: kiểm tra tài khoản còn quyền + gia hạn phiên
+// Mở app có mạng: kiểm tra tài khoản còn quyền (PIN chưa đổi, chưa bị khoá/xoá), cập nhật họ tên
 function me_(req) {
   const u = checkSession_(req.session);
   if (u.error) return { ok: false, auth: true, error: u.error };
   return session_(u);
 }
 
+// Phiên = tài khoản + dấu của PIN hiện tại (ký HMAC). Admin đổi PIN là phiên cũ hết hiệu lực.
+function pinTag_(u) { return sign_("tag|" + u.acc + "|" + u.pin).slice(0, 16); }
 function session_(u) {
-  const exp = Date.now() + SESSION_DAYS * 86400000;
-  const payload = u.email + "|" + exp;
+  const payload = u.acc + "|" + pinTag_(u);
   const tok = Utilities.base64EncodeWebSafe(Utilities.newBlob(payload).getBytes()) + "." + sign_("ses|" + payload);
-  return { ok: true, email: u.email, name: u.name, session: tok, exp: exp };
+  return { ok: true, account: u.acc, name: u.name, session: tok, exp: NEVER };
 }
 function checkSession_(tok) {
   if (typeof tok !== "string" || tok.length > 600 || tok.indexOf(".") < 0) return { error: "chưa đăng nhập" };
@@ -147,23 +120,24 @@ function checkSession_(tok) {
   let payload = "";
   try { payload = Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[0])).getDataAsString(); } catch (err) { return { error: "phiên đăng nhập lỗi" }; }
   if (!same_(parts[1], sign_("ses|" + payload))) return { error: "phiên đăng nhập không hợp lệ" };
-  const i = payload.lastIndexOf("|"), email = payload.slice(0, i), exp = Number(payload.slice(i + 1));
-  if (!(exp > Date.now())) return { error: "phiên đăng nhập hết hạn — đăng nhập lại" };
-  const u = findUser_(email);
+  const i = payload.lastIndexOf("|"), acc = payload.slice(0, i), tag = payload.slice(i + 1);
+  const u = findUser_(acc);
   if (!u) return { error: "tài khoản đã bị xoá — báo quản lý" };
   if (!u.active) return { error: "tài khoản đang bị khoá — báo quản lý" };
+  if (!u.pin || !same_(tag, pinTag_(u))) return { error: "mã PIN đã được đổi — đăng nhập lại" };
   return u;
 }
 
-function findUser_(email) {
+function findUser_(acc) {
   const sh = SpreadsheetApp.openById(SHEET_ID).getSheetByName(USER_TAB);
   if (!sh) throw new Error("chưa có tab " + USER_TAB + " — chạy caiDat()");
   const last = sh.getLastRow();
   if (last < 2) return null;
-  const vals = sh.getRange(2, 1, last - 1, 3).getValues();
+  const vals = sh.getRange(2, 1, last - 1, UCOL.pin).getValues();
   for (let i = 0; i < vals.length; i++) {
-    if (normEmail_(vals[i][0]) === email) {
-      return { email: email, name: clean_(vals[i][1], 50) || email, active: norm_(vals[i][2]) === norm_(ACTIVE), row: i + 2, sheet: sh };
+    if (normAcc_(vals[i][UCOL.acc - 1]) === acc) {
+      return { acc: acc, name: clean_(vals[i][UCOL.name - 1], 50) || acc, active: norm_(vals[i][UCOL.status - 1]) === norm_(ACTIVE),
+               pin: String(vals[i][UCOL.pin - 1]).trim().replace(/^'/, ""), row: i + 2, sheet: sh };
     }
   }
   return null;
@@ -251,9 +225,9 @@ function same_(a, b) {   // so sánh không lộ thời gian
   for (let i = 0; i < Math.max(a.length, b.length); i++) d |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
   return d === 0;
 }
-function normEmail_(v) {
-  const e = String(v == null ? "" : v).trim().toLowerCase();
-  return e.length <= 100 && /^[^\s@|]+@[^\s@|]+\.[^\s@|]+$/.test(e) ? e : "";
+function normAcc_(v) {   // tài khoản: không phân biệt hoa/thường, bỏ khoảng trắng
+  const a = String(v == null ? "" : v).trim().toLowerCase();
+  return /^[a-z0-9._-]{2,40}$/.test(a) ? a : "";
 }
 function norm_(v) { return String(v == null ? "" : v).normalize("NFC").trim().toLowerCase(); }
 function clean_(v, max) {
