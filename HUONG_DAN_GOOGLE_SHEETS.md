@@ -68,3 +68,15 @@ Các mức chặn có sẵn: sai mã 5 lần thì mã bị huỷ; mỗi email ch
 - Google giới hạn số email Apps Script được gửi mỗi ngày. Theo tài liệu Google, Gmail thường được khoảng 100 người nhận/ngày, Google Workspace được nhiều hơn (con chưa kiểm tra lại con số này). Với khoảng 20 người, đăng nhập 7 ngày/lần thì dư sức.
 - Mỗi lần sửa `Code.gs` phải vào **Triển khai → Quản lý → Chỉnh sửa → Phiên bản mới** thì máy chủ mới chạy bản sửa.
 - Nếu nghi lộ khoá bí mật: vào **Cài đặt dự án → Thuộc tính tập lệnh**, xoá `SECRET`, rồi chạy lại `caiDat`. Mọi máy sẽ phải đăng nhập lại.
+
+## Tạm tắt / bật lại bắt đăng nhập (v1.5.1)
+Có **2 công tắc phải đổi cùng lúc**:
+
+| Chỗ | Tắt bắt đăng nhập | Bật lại |
+|---|---|---|
+| `config.js` (GitHub) | `LOGIN: false,` | `LOGIN: true,` |
+| `Code.gs` (Apps Script) | `const REQUIRE_LOGIN = false;` | `const REQUIRE_LOGIN = true;` |
+
+Sửa `Code.gs` xong phải **Triển khai → Quản lý → ✏︎ Chỉnh sửa → Phiên bản: Phiên bản mới → Triển khai** (giữ nguyên link /exec).
+Khi tắt: ai mở app cũng quét và gửi Google Sheets được, Người quét lấy theo Họ tên gõ trên máy. Tab "Người dùng" vẫn giữ nguyên, bật lại là dùng tiếp.
+Nếu app đã tắt mà máy chủ chưa triển khai lại, lúc gửi Sheets app sẽ báo "máy chủ vẫn đang bắt đăng nhập…".

@@ -19,7 +19,8 @@ const SHEETS_URL = SHEETS_OK ? CFG.SHEETS_URL : "";
 const SHEETS_PROBLEM = !CFG.SHEETS_URL ? "" : !SHEETS_OK ? "SHEETS_URL không hợp lệ" : "";
 // Đăng nhập bằng email (v1.5, Cụ chốt 09/12/2026): bật khi có SHEETS_URL. Quản lý tài khoản ở tab "Người dùng".
 // Lưu ý: app là trang tĩnh nên chặn trên máy chỉ là lớp ngoài; chặn thật nằm ở máy chủ (mọi lần gửi đều kiểm tra phiên).
-const AUTH_ON = !!SHEETS_URL;
+// LOGIN:false trong config.js = TẠM TẮT bắt đăng nhập (vẫn gửi Google Sheets được). Bật lại: LOGIN:true.
+const AUTH_ON = !!SHEETS_URL && CFG.LOGIN !== false;
 const K_AUTH = "pfg_auth_v1";
 
 // ---------- Làm sạch dữ liệu nhập ----------
@@ -557,7 +558,8 @@ async function sendSheets(rows){
       rows:g.map(r=>({ma:r.ma, sl:r.sl, tg:r.tg, pl:r.phanloai||"", nguoi:r.nguoi||""}))});
     if (!j || j.ok!==true){
       err=clean(j && j.error, 60)||"máy chủ từ chối";
-      if (j && j.auth===true){ gsBusy=false; $("toast").style.display="none"; forceLogout(err); return; }
+      if (j && j.auth===true && AUTH_ON){ gsBusy=false; $("toast").style.display="none"; forceLogout(err); return; }
+      if (j && j.auth===true) err="máy chủ vẫn đang bắt đăng nhập — cần triển khai lại Code.gs với REQUIRE_LOGIN = false";
       break;
     }
     g.forEach(r=>{ r.gs=true; r.sent=true; }); okN+=g.length;
