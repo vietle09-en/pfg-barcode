@@ -10,12 +10,12 @@ window.PFG_CONFIG = {
   TOKEN: "doi-mat-khau-nay",
 
   // Link Web App của apps-script/Code.gs (xem HUONG_DAN_GOOGLE_SHEETS.md).
-  // Có link: BẮT BUỘC đăng nhập bằng email (quản lý ở tab "Người dùng") + nút chia sẻ có thêm Gửi Google Sheets.
+  // Có link: nút chia sẻ có thêm Gửi Google Sheets; đăng nhập theo công tắc LOGIN bên dưới.
   // Để trống: app chạy như v1.3 (không đăng nhập, chỉ gửi file).
   SHEETS_URL: "https://script.google.com/macros/s/AKfycbzKTpAGd4VceGFxBW30ahtOE8oR5KWsBhCkuEr6TfFKk23YIj7oXesD3VTz02Dl0XP3yA/exec",
-  // false = TẠM TẮT bắt đăng nhập bằng email (ai mở app cũng quét + gửi được). true = bắt đăng nhập.
+  // true = bắt đăng nhập bằng Tài khoản + mã PIN (tab "Người dùng"). false = TẠM TẮT (ai mở app cũng quét + gửi được).
   // Phải khớp REQUIRE_LOGIN trong apps-script/Code.gs.
-  LOGIN: false,
+  LOGIN: true,
 
   // Danh sách kho cho người quét chọn (để trống [] nếu không cần)
   KHO: ["Kho chính"],
