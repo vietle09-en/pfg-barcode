@@ -52,18 +52,19 @@ Tab **Người dùng**: Tài khoản | Họ tên | Trạng thái | Mã PIN | L�
 - **📊 Gửi lên Google Sheets:** chỉ gửi những dòng chưa có trên Sheet. Bấm lại nhiều lần cũng không bị ghi trùng.
 - **📄 Gửi file (Zalo…):** gửi file như v1.3.
 
-## App ghi vào cột nào
-| Tab | App ghi | App KHÔNG đụng tới |
-|---|---|---|
-| Nhập kho | Vị trí mới (= ô phân loại), Code, N-Kiện, RecordTime, Người quét | Khoang, Mã hàng, Tên hàng, Năm/Tháng nhập, Tháng/Ngày/Ca SX |
-| Kiểm kê | Vị trí mới (= ô phân loại), Code, N-Kiện, RecordTime, Người quét | Khoang, Mã hàng, Tên hàng, Ghi chú |
-| Dời kính | Vị trí mới (= ô phân loại), Code, N-Kiện, RecordTime, Người quét | Khoang, Mã hàng, Tên hàng |
-| Xuất kho | STT (nối tiếp), Barcode, Quantity, RecordTime | mk, mv (thủ kho điền) |
+## App ghi vào cột nào (biểu mẫu 11/12/2026, v1.8)
+Nhập kho, Kiểm kê, Dời kính: **tiêu đề ở dòng 1, dữ liệu ghi từ dòng 2**, nối tiếp sau dòng cuối có Barcode (cột C).
 
-- Dữ liệu được ghi nối tiếp sau **dòng cuối có mã** ở cột Code (Xuất kho: cột Barcode). Các cột công thức kéo sẵn không ảnh hưởng.
-- Cột Code/Barcode có định dạng chữ nên giữ đủ 16 số, không bị đổi thành dạng E+15.
-- RecordTime được ghi là ngày giờ thật, nên công thức Năm/Tháng nhập có thể dùng `YEAR(G4)`, `MONTH(G4)`.
-- Dòng ví dụ có sẵn trong mẫu vẫn còn nguyên. Cụ tự xoá nếu không cần.
+| Tab | Thứ tự cột (máy chủ điền hết, trừ cột ghi "để trống") |
+|---|---|
+| Nhập kho | Mã hàng · Tên hàng · Barcode · Quantity · RecordTime · Vị trí mới · Người quét · Khoang · Năm nhập · Tháng nhập · Tháng SX · Ngày SX · Ca SX · Ngày quét |
+| Kiểm kê | Mã hàng · Tên hàng · Barcode · Quantity · RecordTime · Khoang · Vị trí mới · Người quét · Ghi chú (để trống cho thủ kho) · Ngày quét |
+| Dời kính | Mã hàng · Tên hàng · Barcode · Quantity · RecordTime · Người quét · Vị trí mới · Khoang · Ngày quét |
+| Xuất kho (không đổi) | STT (nối tiếp) · Barcode · Quantity · RecordTime · mk, mv (để trống cho thủ kho) |
+
+- **Ngày quét** = ngày của RecordTime theo giờ Việt Nam, lưu dạng ngày (d/m/yyyy), dùng để lọc hoặc nhóm theo ngày.
+- Cột Barcode lưu dạng chữ nên giữ đủ 16 số, không thành E+15.
+- **Nếu sau này đổi thứ tự cột hoặc thêm cột trong biểu mẫu**, phải sửa bảng `TABS` trong `Code.gs` cho khớp, rồi triển khai phiên bản mới. Nếu không, máy chủ sẽ ghi lệch cột.
 
 ## Giới hạn cần biết
 - App là trang web tĩnh, nên màn đăng nhập trên máy chỉ là lớp ngoài. **Lớp chặn thật nằm ở máy chủ:** không có phiên đăng nhập hợp lệ của một tài khoản đang Hoạt động thì không ghi được vào Sheet.

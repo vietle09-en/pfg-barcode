@@ -1,5 +1,5 @@
 // =====================================================================
-//  PFG Barcode → Google Sheets "PFG barcode_output"   (v1.7: đăng nhập Tài khoản + mã PIN)
+//  PFG Barcode → Google Sheets "PFG barcode_output"   (v1.8: biểu mẫu mới Nhập kho / Kiểm kê / Dời kính)
 //  Dán file này vào Apps Script (Tiện ích mở rộng → Apps Script), chạy hàm caiDat() 1 lần,
 //  rồi triển khai Web App. Xem HUONG_DAN_GOOGLE_SHEETS.md.
 // =====================================================================
@@ -28,17 +28,22 @@ const NEVER = 4102444800000; // phiên không hết hạn theo thời gian (01/0
 // App CHỈ ghi vào các cột "Dữ liệu quét". Các cột khác (Khoang, Mã hàng, Tên hàng, Năm/Tháng nhập,
 // Tháng/Ngày/Ca SX, Ghi chú, mk, mv) KHÔNG bị đụng tới: để trống cho công thức hoặc thủ kho điền.
 // Người quét = Họ tên trong tab "Người dùng" của tài khoản đang đăng nhập (không tin tên do máy gửi lên).
+// Biểu mẫu Cụ sửa ngày 11/12/2026 (v1.8): tiêu đề ở DÒNG 1, dữ liệu từ dòng 2. Số cột đánh từ 1 (A=1, B=2…).
+// cols = dữ liệu quét; phanloai = máy chủ tự điền từ mã vạch + tab "Danh mục" + RecordTime.
 const TABS = {
-  NHAP:    { name: "Nhập kho", key: 5, cols: { pl: 2, ma: 5, sl: 6, tg: 7, nguoi: 8 },
-             // Phân loại (v1.6): máy chủ tự điền từ mã vạch + tab "Danh mục"
-             phanloai: { khoang: 1, mahang: 3, tenhang: 4, namNhap: 9, thangNhap: 10, thangSX: 11, ngaySX: 12, caSX: 13 } },
-  // Kiểm kê: cột I Ghi chú để trống cho thủ kho điền
-  KIEMKE:  { name: "Kiểm kê",  key: 5, cols: { pl: 2, ma: 5, sl: 6, tg: 7, nguoi: 8 },
-             phanloai: { khoang: 1, mahang: 3, tenhang: 4 } },
-  DOIKINH: { name: "Dời kính", key: 5, cols: { pl: 2, ma: 5, sl: 6, tg: 7, nguoi: 8 },
-             phanloai: { khoang: 1, mahang: 3, tenhang: 4 } },
-  XUAT:    { name: "Xuất kho", key: 2, cols: { stt: 1, ma: 2, sl: 3, tg: 4 }, timeFmt: "d/m/yyyy hh:mm:ss" },   // giữ nguyên mẫu: không có tên, giờ 2 chữ số như mẫu
+  // Nhập kho: Mã hàng | Tên hàng | Barcode | Quantity | RecordTime | Vị trí mới | Người quét | Khoang | Năm nhập | Tháng nhập | Tháng SX | Ngày SX | Ca SX | Ngày quét
+  NHAP:    { name: "Nhập kho", key: 3, cols: { ma: 3, sl: 4, tg: 5, pl: 6, nguoi: 7 },
+             phanloai: { mahang: 1, tenhang: 2, khoang: 8, namNhap: 9, thangNhap: 10, thangSX: 11, ngaySX: 12, caSX: 13, ngayQuet: 14 } },
+  // Kiểm kê: Mã hàng | Tên hàng | Barcode | Quantity | RecordTime | Khoang | Vị trí mới | Người quét | Ghi chú | Ngày quét  (Ghi chú để trống cho thủ kho)
+  KIEMKE:  { name: "Kiểm kê",  key: 3, cols: { ma: 3, sl: 4, tg: 5, pl: 7, nguoi: 8 },
+             phanloai: { mahang: 1, tenhang: 2, khoang: 6, ngayQuet: 10 } },
+  // Dời kính: Mã hàng | Tên hàng | Barcode | Quantity | RecordTime | Người quét | Vị trí mới | Khoang | Ngày quét
+  DOIKINH: { name: "Dời kính", key: 3, cols: { ma: 3, sl: 4, tg: 5, nguoi: 6, pl: 7 },
+             phanloai: { mahang: 1, tenhang: 2, khoang: 8, ngayQuet: 9 } },
+  // Xuất kho (không đổi): STT | Barcode | Quantity | RecordTime | mk | mv
+  XUAT:    { name: "Xuất kho", key: 2, cols: { stt: 1, ma: 2, sl: 3, tg: 4 }, timeFmt: "d/m/yyyy hh:mm:ss" },
 };
+const DATE_FMT = "d/m/yyyy";
 const MAX_ROWS = 500;
 // Tab danh mục quy cách: cột A = Mã đầu mã vạch (6 số: loại kính + chiều dày 2 số + STT 3 số), E = Mã hàng, F = Tên hàng
 const CATALOG_TAB = "Danh mục";
@@ -205,7 +210,8 @@ function sheet_(req) {
     if (tab.phanloai) {
       const p = tab.phanloai, cat = catalog_(), info = rows.map(r => classify_(r, cat));
       // Mỗi tab chỉ ghi các cột phân loại có trong mẫu của nó (Ca SX là số, còn lại dạng chữ giữ số 0 đầu)
-      Object.keys(p).forEach(k => put(p[k], info.map(x => x[k]), k === "caSX" ? null : "@"));
+      // Ca SX là số, Ngày quét là ngày thật (lọc/nhóm theo ngày được), còn lại dạng chữ giữ số 0 đầu
+      Object.keys(p).forEach(k => put(p[k], info.map(x => x[k]), k === "caSX" ? null : k === "ngayQuet" ? DATE_FMT : "@"));
     }
     SpreadsheetApp.flush();
     props.setProperty(bk, String(Date.now()));
@@ -265,6 +271,8 @@ function classify_(r, cat) {
   const out = {
     khoang: /^[A-Za-z]/.test(pl) ? pl.charAt(0).toUpperCase() : "",
     namNhap: Utilities.formatDate(r.tg, TZ, "yyyy"),
+    // Ngày quét = ngày của RecordTime theo giờ Việt Nam (chỉ ngày, 0 giờ)
+    ngayQuet: Utilities.parseDate(Utilities.formatDate(r.tg, TZ, "yyyy-MM-dd"), TZ, "yyyy-MM-dd"),
     thangNhap: Utilities.formatDate(r.tg, TZ, "MMyy"),
     mahang: "", tenhang: "", thangSX: "", ngaySX: "", caSX: "",
   };
