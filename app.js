@@ -161,6 +161,15 @@ function warnDup(code){
   $("btnUnlock").hidden = !can; $("btnUnlock").dataset.ma = code;
 }
 
+// Mã không đúng quy định mã kính: báo lý do, KHÔNG ghi vào danh sách
+function warnSaiMa(code, loi){
+  errBeep(); toast("Không nhận: "+loi, 3000);
+  $("lastCode").textContent=code.length>40 ? code.slice(0,40)+"…" : code;
+  $("lastInfo").textContent="⚠︎ Không nhận: "+loi; $("lastInfo").classList.add("warnTxt");
+  $("lastCard").classList.remove("dup","flash"); void $("lastCard").offsetWidth; $("lastCard").classList.add("dup");
+  $("btnUnlock").hidden=true;
+}
+
 // ---------- Phân loại (Nhập kho, Xuất kho, Kiểm kê) ----------
 const PL_LOAI = ["NHAP","KIEMKE","DOIKINH"];   // Xuất kho không nhập phân loại (Cụ chốt 07/12/2026)
 const hasPL = () => PL_LOAI.includes(loai);
@@ -184,6 +193,7 @@ function show(scr){
   document.body.classList.toggle("list", scr==="list");
   $("title").textContent = scr==="home" ? "PFG Barcode" : scr==="set" ? "Cài đặt" : scr==="login" ? "Đăng nhập" : (LOAI[loai]||"");
   if (scr!=="scan") stopScan();
+  resetXacNhan();
   lastHit={code:"",seen:0};   // đổi màn hình/nghiệp vụ thì quên mã vừa thấy
   if (scr==="list") renderList();
   if (scr==="scan"){ const pl=hasPL(); $("plCard").hidden=!pl; $("phanLoai").value = pl ? ((settings.pl||{})[loai]||"") : ""; }
@@ -222,7 +232,8 @@ $("btnSave").onclick = () => {
 // ---------- Máy quét (zxing-cpp WebAssembly, giải mã ở luồng riêng) ----------
 const FMT_SETS = {
   // Mã vạch thẳng + QR. Bỏ DataMatrix (không có trên tem) -> giải mã nhanh gần gấp đôi, tỉ lệ đọc không đổi (đo 07/12/2026)
-  auto:   ["Code128","Code39","Code93","EAN13","EAN8","UPCA","UPCE","ITF","Codabar","QRCode"],
+  // v1.9 (28/12/2026): bỏ EAN/UPC, ITF, Codabar — không chứa được mã kính 16–17 ký tự theo quy định, hoặc không có số kiểm tra nên dễ đọc sai
+  auto:   ["Code128","Code39","Code93","QRCode"],
   linear: ["Code128","Code39","Code93","EAN13","EAN8","UPCA","UPCE","ITF","Codabar"],
   qr:     ["QRCode","DataMatrix"],
 };
@@ -329,15 +340,46 @@ function stopScan(){
 }
 $("btnScan").onclick = () => scanning ? stopScan() : startScan();
 
+// ---------- Quy định mã kính (Cụ chốt 28/12/2026, Sheet1 "Form đầu ra") ----------
+// 1|04|040|07|12|26|3|093[B] = loại kính (1 trắng, 2 siêu trắng) | chiều dày | STT quy cách | ngày | tháng | năm SX | ca 1-3 | kiện
+// Kính bình thường: 16 số. Kính trả lại: 17 ký tự, ký tự cuối là "B".
+const MA_NAM = 10;   // ngày SX cũ quá số năm này coi là đọc sai
+// Trả về "" nếu đúng quy định, ngược lại là lý do
+function loiMa(code){
+  if (code.length!==16 && code.length!==17) return `có ${code.length} ký tự, phải là 16 (kính trả lại: 17)`;
+  if (!/^\d{16}/.test(code)) return "16 ký tự đầu phải là số";
+  if (!/^[12]/.test(code)) return "số đầu phải là 1 hoặc 2";
+  if (!/^[123]$/.test(code[12])) return "ký tự thứ 13 (ca) phải là 1, 2 hoặc 3";
+  if (code.length===17 && code[16]!=="B") return 'ký tự thứ 17 phải là "B"';
+  const dd=+code.slice(6,8), mm=+code.slice(8,10), yy=2000+Number(code.slice(10,12)), d=new Date(yy, mm-1, dd), now=new Date();
+  const sx=`${code.slice(6,8)}/${code.slice(8,10)}/${yy}`;
+  if (d.getMonth()!==mm-1 || d.getDate()!==dd) return `ngày sản xuất ${sx} không có thật`;
+  if (d.getTime()>now.getTime()+86400000) return `ngày sản xuất ${sx} sau hôm nay`;
+  if (yy<now.getFullYear()-MA_NAM) return `ngày sản xuất ${sx} quá cũ`;
+  return "";
+}
+// Số kiểm tra của Code128 không bắt được mọi lỗi (tem mờ/xước có thể ra số khác mà vẫn "hợp lệ").
+// -> Chỉ ghi khi các lần đọc được liên tiếp cho ra CÙNG một mã. Mã sai quy định cần nhiều lần hơn mới báo, tránh kêu nhầm khi đang lia máy.
+const XN_MS = 1500, XN_DUNG = 2, XN_SAI = 3;
+let xnDung={code:"",n:0,t:0}, xnSai={code:"",n:0,t:0};
+function demXacNhan(o, code, now){
+  if (o.code===code && now-o.t<XN_MS) o.n++; else { o.code=code; o.n=1; }
+  o.t=now; return o.n;
+}
+function resetXacNhan(){ xnDung={code:"",n:0,t:0}; xnSai={code:"",n:0,t:0}; }
+
 function onDecoded(text, format){
   if (paused) return;
   const raw=String(text ?? ""); const code=clean(raw, LIM.code+1); const now=Date.now();
   if (!code) return;
-  if (code.length>LIM.code){ errBeep(); toast(`Mã không hợp lệ (dài quá ${LIM.code} ký tự)`); return; }
   // Chống quét trùng: còn thấy cùng mã trong khung thì không tính lại.
   // Phải đưa mã ra khỏi khung ≥ 1 giây (hoặc quét mã khác) mới tính lần mới.
   if (code===lastHit.code && now-lastHit.seen<DUP_MS){ lastHit.seen=now; return; }
+  const loi=loiMa(code);
+  if (loi ? demXacNhan(xnSai, code, now)<XN_SAI : demXacNhan(xnDung, code, now)<XN_DUNG) return;   // chưa đủ số lần đọc giống nhau
+  resetXacNhan();
   lastHit={code,seen:now};
+  if (loi){ warnSaiMa(code, loi); return; }
   if (missingPL()){ stopScan(); warnPL(); return; }   // xoá ô phân loại khi đang quét
   if (hasCode(loai, code)){ warnDup(code); return; }   // đã có trong nghiệp vụ này
   beep();
