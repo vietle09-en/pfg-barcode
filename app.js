@@ -30,7 +30,7 @@ function clean(v, max){
   return String(v ?? "").replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, "").trim().slice(0, max);
 }
 const LOAI = {NHAP:"Nhập kho", XUAT:"Xuất kho", KIEMKE:"Kiểm kê", DOIKINH:"Dời kính"};
-const K_REC = "pfg_records_v1", K_SET = "pfg_settings_v1";
+const K_REC = "pfg_records_v1", K_LOG = "pfg_log_v1", K_SET = "pfg_settings_v1";
 const $ = id => document.getElementById(id);
 
 // ---------- Lưu trữ trên máy ----------
@@ -41,7 +41,14 @@ const store = {
 };
 let records = store.get(K_REC, []);
 if (!Array.isArray(records)) records = [];
-records = records.filter(r => r && typeof r==="object" && typeof r.ma==="string" && typeof r.id==="string");
+const recOK = r => r && typeof r==="object" && typeof r.ma==="string" && typeof r.id==="string";
+records = records.filter(recOK);
+// Nhật ký quét (v1.9.1): mỗi lần quét chỉ ghi thêm vào đoạn ngắn này, không ghi lại cả danh sách -> danh sách dài không làm chậm.
+// Đủ LOG_MAX dòng, dừng quét hoặc rời màn quét thì gộp vào danh sách chính. Mở app: ghép lại, bỏ dòng trùng id.
+const LOG_MAX = 40;
+let recLog = store.get(K_LOG, []);
+recLog = Array.isArray(recLog) ? recLog.filter(recOK) : [];
+if (recLog.length){ const ids=new Set(records.map(r=>r.id)); records.push(...recLog.filter(r=>!ids.has(r.id))); }
 let settings = store.get(K_SET, null);
 if (!settings || typeof settings!=="object") settings = {name:"", kho:(CFG.KHO||[])[0]||"", fast:false};
 // Không còn chọn kho trong Cài đặt: luôn dùng kho mặc định trong config.js (cột Kho trong Excel giữ nguyên)
@@ -55,8 +62,16 @@ if (AUTH_ON && auth && auth.name) settings.name = auth.name;
 const saveRecords = () => {
   const ok = store.set(K_REC, records);
   if (!ok){ toast("⛔ Bộ nhớ máy đầy — chưa lưu được. Hãy bấm nút chia sẻ (góc trên màn Danh sách) rồi xoá bớt danh sách.", 5000); }
+  else if (recLog.length){ recLog=[]; try{ localStorage.removeItem(K_LOG); }catch(e){} }   // danh sách chính đã có đủ -> bỏ nhật ký
   return ok;
 };
+// Lưu 1 dòng vừa quét (đã nằm trong records)
+function saveNew(r){
+  recLog.push(r);
+  if (recLog.length<LOG_MAX && store.set(K_LOG, recLog)) return true;
+  if (saveRecords()) return true;
+  recLog.pop(); return false;
+}
 // ---------- Lịch sử khoá trên máy (vẫn giữ sau khi xoá danh sách) ----------
 // Cụ chốt 08/12/2026 21:23: Nhập kho, Xuất kho, Kiểm kê KHÔNG còn khoá vĩnh viễn.
 // Trùng = mã đang có trong danh sách trên máy của nghiệp vụ đó. Gửi rồi xoá danh sách -> quét lại coi là mã mới.
@@ -214,6 +229,7 @@ $("btnList").onclick = () => show("list");
 // ---------- Cài đặt ----------
 function renderSettings(){
   $("setName").value = settings.name;
+  $("camInfo").textContent = scanStats.cach ? ` · camera: ${scanStats.cach} ${scanStats.diem[scanStats.cach]} ms` : "";   // để tra cứu khi máy quét chậm
   // Có đăng nhập: họ tên theo tài khoản (quản lý sửa trên Sheet), không sửa trên máy
   $("setName").readOnly = AUTH_ON; $("btnSave").hidden = AUTH_ON; $("userCard").hidden = !AUTH_ON;
   $("setUser").textContent = auth ? auth.account : "";
@@ -243,7 +259,7 @@ const MAX_W = 1280;            // ảnh cắt rộng hơn mức này thì thu nh
 const DUP_MS = 1000;           // khoảng vắng tối thiểu (ms) trước khi tính lại cùng 1 mã
 
 let scanning=false, paused=false, lastHit={code:"",seen:0};
-let stream=null, worker=null, workerReady=null, busy=false, frameCan=null, frameCtx=null;
+let stream=null, worker=null, workerReady=null, busy=false;
 const video=$("video"), guide=$("guide");
 const scanStats={n:0, ms:0};
 
@@ -263,7 +279,7 @@ function getWorker(){
       if (m.type==="ready") resolve(worker);
       else if (m.type==="fail") reject(new Error(m.error));
       else if (m.type==="result"){
-        busy=false; scanStats.n++; scanStats.ms+=m.ms||0;
+        busy=false; scanStats.n++; scanStats.ms+=m.ms||0; if (m.vfErr) loaiVf(); else doCachLay(m);
         if (m.text) onDecoded(m.text, m.format);
         nextFrame();
       }
@@ -276,7 +292,44 @@ function getWorker(){
 function sendCfg(){ if (worker) worker.postMessage({type:"cfg", opts:{formats:FMT_SETS[fmtKey()]}}); }
 getWorker().then(sendCfg).catch(()=>{});   // nạp sẵn bộ giải mã ngay khi mở app
 
+// ---------- Cách lấy ảnh từ camera (v1.9.1) ----------
+// Trên Android, khâu chép ảnh từ camera ra bộ nhớ nặng hơn cả khâu giải mã và mỗi đời máy nhanh chậm khác nhau.
+// -> Thử lần lượt các cách ngay trong lúc đang quét, rồi dùng cách nhanh nhất của chính máy đó. iPhone giữ nguyên cách cũ.
+//   sw  = canvas trong RAM (cách cũ) · gpu = canvas trên GPU · vf = lấy thẳng phần sáng tối (đen trắng) của khung hình, chép ở luồng giải mã
+const IS_APPLE = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
+const CACH = IS_APPLE ? ["sw"] : (typeof VideoFrame==="function" ? ["vf"] : []).concat(["sw","gpu"]);
+const DO_BO = 2, DO_LAY = 4;   // mỗi cách: bỏ 2 khung đầu (khởi động), đo 4 khung
+const NGHI_MS = 50;            // Android: khi chưa thấy mã thì tối đa ~20 khung/giây cho máy đỡ nóng; đang xác nhận mã thì chạy hết tốc độ
+let cach = CACH.length>1 ? "" : "sw", cachDo={}, khung={c:"",t:0};
+function chonCach(){ return cach || CACH.find(c=>(cachDo[c]||[]).length<DO_BO+DO_LAY) || "sw"; }
+function doCachLay(m){
+  if (cach || !khung.c) return;
+  (cachDo[khung.c] ||= []).push(performance.now()-khung.t-(m.ms||0));
+  if (CACH.every(c=>(cachDo[c]||[]).length>=DO_BO+DO_LAY)) chotCach();
+}
+function chotCach(){
+  const diem=c=>{ const a=cachDo[c].slice(DO_BO).sort((x,y)=>x-y); return (a[1]+a[2])/2; };
+  cach=CACH.reduce((a,b)=>diem(b)<diem(a)?b:a);
+  scanStats.cach=cach; scanStats.diem=Object.fromEntries(CACH.map(c=>[c, Math.round(diem(c)*10)/10]));
+}
+function loaiVf(){
+  const i=CACH.indexOf("vf"); if (i>=0) CACH.splice(i,1);
+  if (cach==="vf") cach="sw"; else if (!cach && CACH.every(c=>(cachDo[c]||[]).length>=DO_BO+DO_LAY)) chotCach();
+}
+const canv={};
+function layCanvas(c, w, h){
+  const o = canv[c] ||= (()=>{ const el=document.createElement("canvas"); return {el, ctx:el.getContext("2d",{willReadFrequently:c==="sw"})}; })();
+  if (o.el.width!==w || o.el.height!==h){ o.el.width=w; o.el.height=h; }
+  return o.ctx;
+}
+
 function nextFrame(){
+  if (!scanning) return;
+  const cho = IS_APPLE || (xnDung.n && performance.now()-khung.t<XN_MS && Date.now()-xnDung.t<XN_MS) ? 0 : NGHI_MS-(performance.now()-khung.t);
+  if (cho>4){ setTimeout(xinKhung, cho); return; }
+  xinKhung();
+}
+function xinKhung(){
   if (!scanning) return;
   if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(grab);
   else requestAnimationFrame(grab);
@@ -290,11 +343,25 @@ function grab(){
   const r=REGIONS[fmtKey()];
   const sw=visW*r.w, sh=visH*r.h, sx=(vw-sw)/2, sy=(vh-sh)/2;
   const k=Math.min(1, MAX_W/sw), dw=Math.round(sw*k), dh=Math.round(sh*k);
-  if (!frameCan){ frameCan=document.createElement("canvas"); frameCtx=frameCan.getContext("2d",{willReadFrequently:true}); }
-  if (frameCan.width!==dw || frameCan.height!==dh){ frameCan.width=dw; frameCan.height=dh; }
-  frameCtx.drawImage(video, sx, sy, sw, sh, 0, 0, dw, dh);
-  const img=frameCtx.getImageData(0,0,dw,dh);
+  const c=chonCach(); khung={c, t:performance.now()};
   busy=true;
+  if (c==="vf"){
+    let vf=null;
+    try{
+      vf=new VideoFrame(video);
+      // Chỉ dùng khi khung hình đúng kiểu có mặt phẳng sáng tối riêng, không xoay, đúng cỡ (tránh cắt nhầm vùng)
+      if (!/^(I420|NV12)$/.test(vf.format||"") || vf.rotation || vf.visibleRect.width!==vw || vf.visibleRect.height!==vh || k<1 && sw/dw>1.01) throw 0;
+      const e=v=>Math.floor(v/2)*2;
+      worker.postMessage({type:"frame", vf, rect:{x:vf.visibleRect.x+e(sx), y:vf.visibleRect.y+e(sy), width:e(sw), height:e(sh)}}, [vf]);
+      return;
+    }catch(err){   // máy này không dùng được -> loại cách này, chụp luôn khung này bằng cách cũ
+      if (vf) try{ vf.close(); }catch(e){}
+      loaiVf(); khung={c:"", t:performance.now()};
+    }
+  }
+  const ctx=layCanvas(c==="gpu"?"gpu":"sw", dw, dh);
+  ctx.drawImage(video, sx, sy, sw, sh, 0, 0, dw, dh);
+  const img=ctx.getImageData(0,0,dw,dh);
   worker.postMessage({type:"frame", img}, [img.data.buffer]);
 }
 
@@ -334,6 +401,7 @@ async function startScan(){
 function stopTracks(s){ try{ s.getTracks().forEach(t=>t.stop()); }catch(e){} }
 function stopScan(){
   startToken++; scanning=false; busy=false;
+  if (recLog.length) saveRecords();   // gộp nhật ký quét vào danh sách chính
   if (stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; }
   video.srcObject=null; $("reader").classList.remove("live");
   $("btnScan").textContent="⛶ Quét";
@@ -414,7 +482,7 @@ $("phanLoai").oninput = e => { settings.pl = settings.pl||{}; settings.pl[loai]=
 function addRecord(code, qty, note){
   const r={id:uid(), loai, ma:code, sl:qty, ghichu:note, nguoi:settings.name, kho:settings.kho, phanloai:curPL(), fmt:lastFmt, dot: loai==="KIEMKE" ? curDot() : "", tg:new Date().toISOString(), sent:false};
   records.push(r);
-  if (!saveRecords()){ records.pop(); errBeep(); return false; }   // bộ nhớ đầy: hoàn tác, không ghi nhận giả
+  if (!saveNew(r)){ records.pop(); errBeep(); return false; }   // bộ nhớ đầy: hoàn tác, không ghi nhận giả
   allowOnce[loai].delete(code);
   (codeIdx[loai] ||= new Set()).add(code); updateLast(r);
   $("lastCard").classList.remove("flash"); void $("lastCard").offsetWidth; $("lastCard").classList.add("flash");
@@ -450,6 +518,7 @@ function renderList(){
     });
     return;
   }
+  const frag=document.createDocumentFragment();
   [...rows].reverse().forEach(r=>{
     const li=document.createElement("li");
     li.innerHTML=`<span class="st"></span><div class="c"><b></b><span class="muted"></span></div>`;
@@ -469,8 +538,9 @@ function renderList(){
       };
       li.appendChild(d);
     }
-    ul.appendChild(li);
+    frag.appendChild(li);
   });
+  ul.appendChild(frag);
 }
 // ---------- File Excel .xlsx ----------
 // Cột file đầu ra theo mẫu Cụ chốt 08/12/2026:
